@@ -69,13 +69,18 @@ conversion still run). Heavy tasks are stopped and started again through Jellyfi
 with an administrator password the app keeps encrypted. "Run only while charging" from item 3 is not
 part of this phase.
 
-### Phase 3 (1.6.0): your data
+### 1.6.0: new interface
+
+A floating navigation bar with a round Open Jellyfin button, a shorter Home with a "Connect another device"
+page, and Settings split into seven pages. Released as 1.6.0 on 2026-12-29, partly tested on the S23.
+
+### Phase 3 (1.7.0): your data
 
 - **USB storage** (item 4 below). An unplugged drive must not make Jellyfin drop items.
 - **Backup and restore** to a folder or USB drive, and a **move to a new phone** with library paths fixed.
   Use Jellyfin's own backup if 12.4 has one. A backup is taken before Reset Jellyfin and Reinstall runtime.
 
-### Phase 4 (1.7.0): reach and extras
+### Phase 4 (1.8.0): reach and extras
 
 - **LAN discovery and DLNA:** hold a Wi-Fi multicast lock while the server runs.
 - **Plugin starter pack:** Playback Reporting, Chapter Images, Intro Skipper (third-party repository).
