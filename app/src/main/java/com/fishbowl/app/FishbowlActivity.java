@@ -2122,24 +2122,31 @@ public final class FishbowlActivity extends AppCompatActivity
     @Override
     public void choosePlugins() {
         PocketfinDialog d = new PocketfinDialog(this).title("Plugin starter pack")
-                .subtitle("Jellyfin downloads what you tick. It needs the server running and the internet.");
+                .subtitle("Jellyfin downloads what you tick, over the internet. Restart the server afterwards.");
         boolean[] ticked = new boolean[PluginStarter.PACK.length];
         for (int i = 0; i < PluginStarter.PACK.length; i++) {
             final int index = i;
             d.toggle(PluginStarter.PACK[i].name, PluginStarter.PACK[i].detail, false, on -> ticked[index] = on);
         }
-        com.fishbowl.app.ui.TextBlock result = d.text("Restart the server afterwards to load them.");
+        com.fishbowl.app.ui.TextBlock result = d.text("");
+        result.setVisible(false);
         d.action("Install what is ticked", com.fishbowl.app.ui.ButtonKind.PRIMARY, () -> {
             boolean[] chosen = ticked.clone();
+            result.setVisible(true);
             result.setText("Asking Jellyfin...");
             new Thread(() -> {
-                String report = PluginStarter.install(getApplicationContext(), chosen);
-                runOnUiThread(() -> result.setText(report));
+                boolean signedIn = JellyfinTasks.signInUser(
+                        JellyfinAccountManager.getRegisteredUsers(this)) != null;
+                String report = signedIn ? PluginStarter.install(getApplicationContext(), chosen) : null;
+                runOnUiThread(() -> {
+                    if (report != null) {
+                        result.setText(report);
+                        return;
+                    }
+                    d.dismiss();
+                    addAdminPassword();
+                });
             }, "PluginStarterThread").start();
-        });
-        d.action("Enter the administrator password", () -> {
-            d.dismiss();
-            addAdminPassword();
         });
         d.button("Close");
         d.show();
