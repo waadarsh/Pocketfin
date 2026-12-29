@@ -105,14 +105,17 @@ watching and for editing metadata and artwork.
 - **First-time setup:** the administrator account through the Startup API, without the web wizard.
 - **Dashboard:** what is playing and why it transcodes, scheduled tasks, activity, drives, item counts and
   recently added, updated live over the server's socket.
-- **Users:** add, delete, set passwords, choose the libraries each one sees.
+- **Users:** add, delete, set passwords, choose the libraries each one sees; Quick Connect and
+  signed-in devices.
+- **Also:** Stop asks first; charts for plays, library make-up, processor, memory and storage.
 
 The owner signs in once; Pocketfin keeps only the server's API key, encrypted with the phone's keystore.
 
-Status: built on 2026-12-29, not released. Tried on the S23 against the signed-in server with a temporary
+Status: released as 1.9.0 on 2026-12-30, partly tested. Tried on the S23 against the signed-in server with a temporary
 library and user, removed afterwards: folders added and removed, rename, options, library access, live
 task progress. Not tried: first-time setup, setting or removing a password, moving a missing folder, and a
-stream on the dashboard. The screens then took the look of Home and Settings.
+stream on the dashboard. The screens then took the look of Home and Settings. Quick Connect with a real code and signing out a
+real device were not tried.
 
 ### Charts
 
