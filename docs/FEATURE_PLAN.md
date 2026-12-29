@@ -30,7 +30,7 @@ Jellyfin or the phone already does is reused, not rebuilt.
 
 ### Phase 0 (1.3.1): patch updates and strict checks
 
-Status: built, not released.
+Status: released as 1.3.1 on 2026-12-29.
 
 - **Patch updates.** Copied from Drive Assist. Each release ships a patch from the previous APK
   (`tools/make-patch.sh`, using `tools/patchgen/PatchGen.java`). The phone rebuilds the new APK from the
@@ -50,6 +50,10 @@ use is the one from 1.3.1 to the release after it.
   and logs works only while nothing is playing.
 
 Order: storage page first (its sizes feed the low-storage alert), then alerts, then the prompt and lock.
+
+Status: built on `feat/phase1-keep-alive`, not tested on a phone, not released. "Nothing is playing" is
+judged from running transcodes and the app's outgoing traffic, not from Jellyfin's Sessions API, which
+needs a login. A paused direct play can go unnoticed.
 
 ### Phase 2 (1.5.0): heat and power
 
@@ -80,7 +84,7 @@ the limit as a line).
 ### Open questions
 
 - Does Jellyfin 12.4 have its own backup and restore?
-- Which foreground service type does the server service use? It decides how start on boot works.
+- The server service is a `specialUse` foreground service. Can it be started on boot that way?
 - Heat guard: lower the bitrate, allow fewer streams, or refuse new transcodes?
 - Cloudflare Tunnel: an account and a domain, or only the temporary trycloudflare link?
 - Is the third-party Intro Skipper repository acceptable?

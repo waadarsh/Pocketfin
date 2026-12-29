@@ -154,6 +154,18 @@ final class VitalsReader {
         return networkCard(down, up);
     }
 
+    /** Whether any FFmpeg program of this app is converting a video right now. */
+    static boolean transcodeRunning() {
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) return false;
+        for (File entry : entries) {
+            if (!isNumber(entry.getName())) continue;
+            String cmd = read(new File(entry, "cmdline"));
+            if (cmd != null && isTranscode(cmd)) return true;
+        }
+        return false;
+    }
+
     /** {transcodes, how many of them use the video chip} */
     private int[] transcodes() {
         int total = 0;

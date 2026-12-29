@@ -2000,12 +2000,12 @@ public final class FishbowlActivity extends AppCompatActivity
 
     @Override
     public void showDatabaseBreakdown() {
-        showJellyfinDatabaseBreakdownDialog();
+        showStoragePage();
     }
 
     @Override
     public void showCacheBreakdown() {
-        showCacheStorageBreakdownDialog();
+        showStoragePage();
     }
 
     @Override
@@ -2061,6 +2061,41 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     @Override
+    public void editHealthAlerts() {
+        android.content.SharedPreferences health = HealthAlerts.prefs(this);
+        PocketfinDialog d = new PocketfinDialog(this).title("Health alerts")
+                .subtitle("Checked while the server is running");
+        d.toggle("Alerts", "Server stopped by itself, low storage, long time on battery", HealthAlerts.isOn(this),
+                on -> {
+                    health.edit().putBoolean("on", on).apply();
+                    refreshPermissionsUI();
+                });
+        d.heading("Warn when free storage is below");
+        d.choice(labels(HealthAlerts.STORAGE_GB, " GB"),
+                indexOf(HealthAlerts.STORAGE_GB, HealthAlerts.storageGb(this)),
+                i -> health.edit().putInt("storage_gb", HealthAlerts.STORAGE_GB[i]).apply());
+        d.heading("Warn when on battery for");
+        d.choice(labels(HealthAlerts.BATTERY_HOURS, " h"),
+                indexOf(HealthAlerts.BATTERY_HOURS, HealthAlerts.batteryHours(this)),
+                i -> health.edit().putInt("battery_hours", HealthAlerts.BATTERY_HOURS[i]).apply());
+        d.button("Close");
+        d.show();
+    }
+
+    private static String[] labels(int[] values, String unit) {
+        String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) labels[i] = values[i] + unit;
+        return labels;
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) return i;
+        }
+        return 0;
+    }
+
+    @Override
     public void openBackgroundSettings() {
         openOemBatteryOptimization();
     }
@@ -2077,7 +2112,7 @@ public final class FishbowlActivity extends AppCompatActivity
 
     @Override
     public void resetAccountPassword(String username) {
-        showResetPasswordConfirmation(username);
+        AppLock.confirm(this, "Reset a password to blank", () -> showResetPasswordConfirmation(username));
     }
 
     @Override
@@ -2202,7 +2237,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 + "Kept: your video and music files, backups you exported, and Pocketfin's own settings.\n\n"
                 + "To be able to go back, export a backup first.");
         d.button("Cancel");
-        d.button("Reset", ButtonKind.DANGER, () -> {
+        d.button("Reset", ButtonKind.DANGER, () -> AppLock.confirm(this, "Reset Jellyfin", () -> {
             Toast.makeText(this, "Resetting Jellyfin...", Toast.LENGTH_SHORT).show();
             triggerServerAction(JellyfinServerService.ACTION_STOP_ALL);
             controller.resetJellyfin(this, error -> runOnUiThread(() -> {
@@ -2215,7 +2250,7 @@ public final class FishbowlActivity extends AppCompatActivity
                         : "Jellyfin was reset. Start the server, then open Jellyfin to set it up.",
                         Toast.LENGTH_LONG).show();
             }));
-        });
+        }));
         d.show();
     }
 
@@ -2393,102 +2428,56 @@ public final class FishbowlActivity extends AppCompatActivity
         return new StorageSlice(kind, title, detail, MediaStorageManager.formatBytes(bytes), percent, fraction);
     }
 
-    private void showJellyfinDatabaseBreakdownDialog() {
-        PocketfinDialog progress = showLoadingDialog("Analysing databases", "Adding up the Jellyfin server files...");
+    private void showStoragePage() {
+        PocketfinDialog progress = showLoadingDialog("Storage", "Adding up the server's files...");
         new Thread(() -> {
-            try {
-                File home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR;
-                File jfShare = new File(home, ".local/share/jellyfin");
-                File jfData = new File(jfShare, "data");
-                File jfMetadata = new File(jfShare, "metadata");
-                File jfPlugins = new File(jfShare, "plugins");
-                File jfRoot = new File(jfShare, "root");
-                File jfConfig = new File(home, ".config/jellyfin");
-
-                long dataDbBytes = calculateDirSize(jfData);
-                long metadataBytes = calculateDirSize(jfMetadata);
-                long pluginsBytes = calculateDirSize(jfPlugins);
-                long rootBytes = calculateDirSize(jfRoot);
-                long configBytes = calculateDirSize(jfConfig);
-
-                long apkBytes = 0;
-                try {
-                    String pkgCodePath = getPackageCodePath();
-                    if (pkgCodePath != null) {
-                        File apkFile = new File(pkgCodePath);
-                        if (apkFile.exists()) apkBytes = apkFile.length();
-                    }
-                } catch (Throwable ignored) {}
-
-                long totalBytes = dataDbBytes + metadataBytes + pluginsBytes + rootBytes + configBytes + apkBytes;
-                final long finalApkBytes = apkBytes;
-
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    PocketfinDialog d = new PocketfinDialog(this)
-                            .title("Jellyfin server and databases")
-                            .subtitle("Total: " + MediaStorageManager.formatBytes(totalBytes));
-                    breakdownRow(d, "Databases and user state", "jellyfin.db, library.db, watch states and playback progress", dataDbBytes, totalBytes);
-                    breakdownRow(d, "Metadata and artwork", "Posters, backdrops, actor portraits and chapter images", metadataBytes, totalBytes);
-                    breakdownRow(d, "Plugins", "Plugin files, manifests and settings", pluginsBytes, totalBytes);
-                    breakdownRow(d, "Server settings", "system.xml, encoding.xml, network.xml", configBytes, totalBytes);
-                    breakdownRow(d, "Library links", "Folder links to your media libraries", rootBytes, totalBytes);
-                    breakdownRow(d, "App package", "The app and its bundled libraries", finalApkBytes, totalBytes);
-                    d.button("Close").show();
+            ServerStorage.Sizes sizes = ServerStorage.ofThisPhone().measure();
+            runOnUiThread(() -> {
+                progress.dismiss();
+                if (isFinishing()) return;
+                PocketfinDialog d = new PocketfinDialog(this).title("Storage")
+                        .subtitle("Server files: " + MediaStorageManager.formatBytes(sizes.total()));
+                d.donut(new String[] {"Database", "Metadata", "Artwork", "Trickplay", "Cache", "Logs"},
+                        new float[] {sizes.database, sizes.metadata, sizes.artwork, sizes.trickplay,
+                                sizes.transcodes, sizes.logs},
+                        bytes -> MediaStorageManager.formatBytes((long) bytes));
+                storageRow(d, "Database", "Accounts, watch history and libraries", sizes.database, sizes.total());
+                storageRow(d, "Metadata", "Details about your movies and shows", sizes.metadata, sizes.total());
+                storageRow(d, "Artwork", "Posters, backdrops and photos", sizes.artwork, sizes.total());
+                storageRow(d, "Trickplay", "Preview pictures for seeking", sizes.trickplay, sizes.total());
+                storageRow(d, "Transcode cache", "Pieces of converted videos", sizes.transcodes, sizes.total());
+                storageRow(d, "Logs", "What the server did", sizes.logs, sizes.total());
+                d.text("Clearing works only while nothing is playing.");
+                d.action("Clear transcode cache", ButtonKind.DANGER, () -> {
+                    d.dismiss();
+                    whenNothingPlays(() -> ServerStorage.ofThisPhone().clearTranscodes());
                 });
-            } catch (Throwable t) {
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    Toast.makeText(this, "Failed to analyze databases: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+                d.action("Clear logs", ButtonKind.DANGER, () -> {
+                    d.dismiss();
+                    whenNothingPlays(() -> ServerStorage.ofThisPhone().clearLogs());
                 });
-            }
-        }).start();
+                d.button("Close").show();
+            });
+        }, "StoragePageThread").start();
     }
 
-    private void showCacheStorageBreakdownDialog() {
-        PocketfinDialog progress = showLoadingDialog("Analysing cache", "Adding up the cache and transcoding buffer...");
-        new Thread(() -> {
-            try {
-                File home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR;
-                File jfShare = new File(home, ".local/share/jellyfin");
-                File jfLog = new File(jfShare, "log");
-                File jfCache = new File(home, ".cache/jellyfin");
-                File jfTranscodes = new File(jfCache, "transcodes");
-
-                long transcodeBytes = calculateDirSize(jfTranscodes);
-                long fullCacheBytes = calculateDirSize(jfCache);
-                long webCacheBytes = Math.max(0, fullCacheBytes - transcodeBytes);
-                long logBytes = calculateDirSize(jfLog);
-                long appCacheBytes = calculateDirSize(getCacheDir());
-
-                long totalBytes = transcodeBytes + webCacheBytes + logBytes + appCacheBytes;
-
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    PocketfinDialog d = new PocketfinDialog(this)
-                            .title("Cache, transcodes and logs")
-                            .subtitle("Total: " + MediaStorageManager.formatBytes(totalBytes));
-                    breakdownRow(d, "Transcoding buffer", "Temporary video and audio pieces", transcodeBytes, totalBytes);
-                    breakdownRow(d, "Web and metadata cache", "Cached lookups and web page files", webCacheBytes, totalBytes);
-                    breakdownRow(d, "Server logs", "Playback sessions and system events", logBytes, totalBytes);
-                    breakdownRow(d, "App web cache", "Web view cache and thumbnails", appCacheBytes, totalBytes);
-                    d.action("Purge temporary cache (" + MediaStorageManager.formatBytes(totalBytes) + ")", ButtonKind.DANGER,
-                            this::showClearCacheConfirmation);
-                    d.button("Close").show();
-                });
-            } catch (Throwable t) {
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    Toast.makeText(this, "Failed to analyze cache: " + t.getMessage(), Toast.LENGTH_SHORT).show();
-                });
-            }
-        }).start();
-    }
-
-    private static void breakdownRow(PocketfinDialog d, String title, String detail, long bytes, long total) {
-        if (bytes <= 0) return;
+    private static void storageRow(PocketfinDialog d, String title, String detail, long bytes, long total) {
         long percent = total > 0 ? Math.round(bytes * 100.0 / total) : 0;
         d.row(title, detail, MediaStorageManager.formatBytes(bytes) + "  " + percent + "%");
+    }
+
+    /** Runs a clearing job off the main thread, unless something is playing. */
+    private void whenNothingPlays(java.util.function.LongSupplier clear) {
+        Toast.makeText(this, "Checking that nothing is playing...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String message = ServerStorage.isPlaying()
+                    ? "Something is playing. Try again when it has stopped."
+                    : "Freed " + MediaStorageManager.formatBytes(clear.getAsLong());
+            runOnUiThread(() -> {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                refreshStorageBar();
+            });
+        }, "StorageClearThread").start();
     }
 
 
@@ -2724,7 +2713,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 + "This will overwrite your current Pocketfin preferences, API keys, and media service configurations with the backup archive.\n\n"
                 + "Are you sure you want to proceed?", Tone.NORMAL);
         d.button("Cancel");
-        d.button("Restore now", ButtonKind.DANGER, onConfirmed);
+        d.button("Restore now", ButtonKind.DANGER, () -> AppLock.confirm(this, "Restore backup", onConfirmed));
         d.show();
     }
 
@@ -2916,7 +2905,8 @@ public final class FishbowlActivity extends AppCompatActivity
                 ? NotificationManagerCompat.from(this).canPostPromotedNotifications() : null;
 
         settingsUi.setPermissions(new Permissions(storageGranted, batteryUnrestricted, notifEnabled,
-                allEssentialGranted, nextMissingLabel, liveUpdate));
+                allEssentialGranted, nextMissingLabel, liveUpdate, HealthAlerts.isOn(this)));
+        homeUi.setBatteryPrompt(!batteryUnrestricted);
     }
 
     @Override
@@ -3151,6 +3141,11 @@ public final class FishbowlActivity extends AppCompatActivity
 
     private void executeSafeClearCache() {
         new Thread(() -> {
+            if (ServerStorage.isPlaying()) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Something is playing. Try again when it has stopped.", Toast.LENGTH_LONG).show());
+                return;
+            }
             boolean allSuccess = true;
             File home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR;
             File jellyfinCache = new File(home, ".cache/jellyfin");
@@ -3315,10 +3310,10 @@ public final class FishbowlActivity extends AppCompatActivity
         PocketfinDialog d = new PocketfinDialog(this).title("Reinstall Pocketfin runtime?").subtitle("Fresh copy of the runtime files");
         d.text("This unpacks a fresh copy of the Pocketfin and FFmpeg runtime files.\n\nYour media libraries, user accounts, database and settings are NOT deleted.");
         d.button("Cancel");
-        d.button("Reinstall", ButtonKind.PRIMARY, () -> {
+        d.button("Reinstall", ButtonKind.PRIMARY, () -> AppLock.confirm(this, "Reinstall runtime", () -> {
             Toast.makeText(this, "Beginning clean runtime extraction...", Toast.LENGTH_SHORT).show();
             controller.reinstallRuntime(this);
-        });
+        }));
         d.show();
     }
 

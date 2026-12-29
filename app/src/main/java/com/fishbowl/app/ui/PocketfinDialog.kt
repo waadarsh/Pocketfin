@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
+import io.github.waadarsh.expressivecharts.DonutChart
+import io.github.waadarsh.expressivecharts.PieEntry
 
 /** The phone's own light or dark setting. The app forces night mode on the activity, so ask the system. */
 fun systemIsDark(): Boolean =
@@ -107,6 +109,13 @@ private class RowBlock(
 
 private object LoadingBlock
 
+private class DonutBlock(val entries: List<PieEntry>, val format: (Float) -> String)
+
+/** Turns a number in a chart into text. */
+fun interface ValueText {
+    fun of(value: Float): String
+}
+
 private class DialogButton(val label: String, val kind: ButtonKind, val onClick: Runnable?)
 
 /**
@@ -156,6 +165,11 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
         ChoiceBlock(options.toList(), selected) { onSelect.accept(it) }.also { blocks.add(it) }
 
     fun progress(): ProgressBlock = ProgressBlock().also { blocks.add(it) }
+
+    /** A donut of up to six parts, with their total in the middle. */
+    fun donut(labels: Array<String>, values: FloatArray, format: ValueText) {
+        blocks.add(DonutBlock(labels.mapIndexed { i, label -> PieEntry(label, values[i]) }, format::of))
+    }
 
     fun loading() {
         blocks.add(LoadingBlock)
@@ -335,6 +349,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 }
             }
             is ProgressBlock -> LinearWavyProgressIndicator(progress = { block.percent / 100f }, modifier.fillMaxWidth())
+            is DonutBlock -> DonutChart(block.entries, modifier.fillMaxWidth(), valueFormatter = block.format)
             LoadingBlock -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(Dimens.statusBadge))
             }

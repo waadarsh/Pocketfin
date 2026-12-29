@@ -51,6 +51,7 @@ class HomeUi {
     var startup by mutableStateOf<Startup?>(null)
     var error by mutableStateOf<ErrorReport?>(null)
     var passwordReset by mutableStateOf<PasswordReset?>(null)
+    var batteryPrompt by mutableStateOf(false)
 
     /** Empty until the first reading, and while Home is not on screen. */
     var vitals by mutableStateOf(emptyList<VitalCard>())
@@ -73,6 +74,7 @@ interface HomeActions {
     fun openStorageSettings()
     fun openPasswordResetPage()
     fun dismissPasswordReset()
+    fun grantBattery()
 }
 
 /** One Vitals card. progress is 0 to 1 for the ring around the icon, or null when there is no ring to show. */

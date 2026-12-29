@@ -121,10 +121,29 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
                 ui.startup?.let { StartupCard(it) }
                 ui.error?.let { ErrorCard(it, actions) }
                 ServerButtons(ui, actions)
+                if (ui.batteryPrompt) BatteryCard(actions)
                 VitalsSection(ui.vitals)
                 ConnectCard(ui, actions)
                 Tools(actions)
             }
+        }
+    }
+}
+
+@Composable
+private fun BatteryCard(actions: HomeActions, modifier: Modifier = Modifier) {
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Text("Android may stop the server", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Let Pocketfin run without battery optimisation so it stays up in the background.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = actions::grantBattery) { Text("Allow") }
         }
     }
 }

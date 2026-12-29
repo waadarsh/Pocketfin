@@ -355,6 +355,10 @@ private fun PermissionsSection(ui: SettingsUi, actions: SettingsActions, modifie
             )
         }
         PermissionRow(
+            "Health alerts", "Warns when the server stops, storage runs low or the phone stays on battery.",
+            if (state.healthAlerts) "On" else "Off", null, onClick = actions::editHealthAlerts,
+        )
+        PermissionRow(
             "Background survival and autostart", "Open the phone's battery and autostart manager.",
             "Configure", null, onClick = actions::openBackgroundSettings,
         )

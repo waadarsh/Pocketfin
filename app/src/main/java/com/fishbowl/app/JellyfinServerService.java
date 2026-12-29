@@ -67,6 +67,15 @@ public class JellyfinServerService extends Service implements JellyfinController
             }
         }
     };
+    private static final long HEALTH_CHECK_MS = 60_000L;
+    private HealthAlerts healthAlerts;
+    private final Runnable healthCheck = new Runnable() {
+        @Override
+        public void run() {
+            healthAlerts.check(controller.getState());
+            lockHandler.postDelayed(this, HEALTH_CHECK_MS);
+        }
+    };
     private boolean hasStarted = false;
     private long serviceStartTimeMs = 0;
 
@@ -94,6 +103,8 @@ public class JellyfinServerService extends Service implements JellyfinController
         controller = JellyfinController.getInstance();
         controller.setContext(getApplicationContext());
         controller.addListener(this);
+        healthAlerts = new HealthAlerts(this);
+        lockHandler.post(healthCheck);
         acquireLocks();
         PasswordResetManager.getInstance(getApplicationContext()).startMonitoring();
         promoteToForeground(buildNotification("Jellyfin Server", "Starting...", false));
@@ -195,6 +206,12 @@ public class JellyfinServerService extends Service implements JellyfinController
     @Override
     public void onDestroy() {
         controller.removeListener(this);
+        lockHandler.removeCallbacks(healthCheck);
+        JellyfinController.State last = controller.getState();
+        if (last != JellyfinController.State.CRASHED && last != JellyfinController.State.CRASH_LOOP
+                && last != JellyfinController.State.FAILED) {
+            healthAlerts.serverStopped();
+        }
         PasswordResetManager.getInstance(getApplicationContext()).stopMonitoring();
         releaseLocks();
         try {
@@ -225,6 +242,7 @@ public class JellyfinServerService extends Service implements JellyfinController
 
     @Override
     public void onServerChanged(final JellyfinController.State state) {
+        lockHandler.post(() -> healthAlerts.check(state));
         updateNotificationState();
         FishbowlQuickSettingsTileService.requestTileUpdate(this);
     }

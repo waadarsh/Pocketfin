@@ -163,6 +163,10 @@ public final class JellyfinStorageActivity extends AppCompatActivity implements 
 
     @Override
     public void purgeOrphans() {
+        AppLock.confirm(this, "Purge leftover folders", this::purgeConfirmed);
+    }
+
+    private void purgeConfirmed() {
         Toast.makeText(this, "Scanning and purging orphan folders...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             MediaStorageManager.OrphanFolderReport rep = MediaStorageManager.getInstance(this).cleanupOrphanMediaFolders();
