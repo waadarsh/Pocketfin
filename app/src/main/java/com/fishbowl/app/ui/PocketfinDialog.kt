@@ -35,7 +35,9 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -55,6 +57,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -332,7 +337,17 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
 
     @Composable
     private fun Buttons(modifier: Modifier = Modifier) {
-        FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.End)) {
+        val pair = buttons.size == 2 && buttons[0].label == "Cancel" && buttons[1].kind == ButtonKind.PRIMARY
+        if (pair) {
+            Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                buttons.forEachIndexed { index, button ->
+                    KindButton(button.label, if (index == 0) ButtonKind.RED else button.kind, enabled = true, onClick = {
+                        dismiss()
+                        button.onClick?.run()
+                    }, Modifier.weight(1f))
+                }
+            }
+        } else FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.End)) {
             buttons.forEach { button ->
                 KindButton(button.label, button.kind, enabled = true, onClick = {
                     dismiss()
@@ -403,7 +418,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     Text(block.format(block.max.toFloat()), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            is FieldBlock -> if (block.visible) OutlinedTextField(
+            is FieldBlock -> if (block.visible) TextField(
                 value = block.value,
                 onValueChange = {
                     block.value = it
@@ -420,6 +435,13 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 visualTransformation = if (block.secret) PasswordVisualTransformation() else VisualTransformation.None,
                 singleLine = true,
                 modifier = modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
             )
             is ButtonBlock -> KindButton(block.label, block.kind, block.enabled, block.onClick::run, modifier.fillMaxWidth())
             is ButtonPairBlock -> Row(
@@ -462,7 +484,21 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
-            is ChoiceBlock -> SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+            is ChoiceBlock -> if (block.options.size > 3) FlowRow(
+                modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.s),
+            ) {
+                block.options.forEachIndexed { index, label ->
+                    ToggleButton(
+                        checked = block.selected == index,
+                        onCheckedChange = {
+                            block.selected = index
+                            block.onSelect(index)
+                        },
+                        modifier = Modifier.semantics { role = Role.RadioButton },
+                    ) { Text(label, maxLines = 1) }
+                }
+            } else SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
                 block.options.forEachIndexed { index, label ->
                     SegmentedButton(
                         selected = block.selected == index,
