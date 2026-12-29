@@ -1985,7 +1985,7 @@ public final class FishbowlActivity extends AppCompatActivity
         settingsUi.setKeepScreenOn(dm.isKeepScreenOnEnabled());
         settingsUi.setAppVersion(com.termux.BuildConfig.VERSION_NAME);
         settingsUi.setPackageName(getPackageName());
-        settingsUi.setBackupFolder("Download/" + BackupRestoreManager.BACKUP_DIR_NAME);
+        settingsUi.setBackupFolder(BackupRestoreManager.folderName(this));
 
         List<ServerVersion> versions = new java.util.ArrayList<>();
         for (UpdateManager.ServiceVersionInfo svc : UpdateManager.getInstance(this).getUniversalServiceVersionMatrix()) {
@@ -2418,7 +2418,7 @@ public final class FishbowlActivity extends AppCompatActivity
         d.text("Deletes all Jellyfin accounts and passwords, server settings, library setup, watch history, "
                 + "plugins and the automatic database copies. The server is stopped first.\n\n"
                 + "Kept: your video and music files, backups you exported, and Pocketfin's own settings.\n\n"
-                + "A backup is saved to Download/" + BackupRestoreManager.BACKUP_DIR_NAME + " first.");
+                + "A backup is saved to " + BackupRestoreManager.folderName(this) + " first.");
         d.button("Cancel");
         d.button("Reset", ButtonKind.DANGER, () -> AppLock.confirm(this, "Reset Jellyfin",
                 () -> backUpThen("Reset without a backup", this::resetNow)));
@@ -2787,7 +2787,10 @@ public final class FishbowlActivity extends AppCompatActivity
             @Override
             public void onError(String error) {
                 progressDialog.dismiss();
-                Toast.makeText(FishbowlActivity.this, error, Toast.LENGTH_LONG).show();
+                PocketfinDialog d = new PocketfinDialog(FishbowlActivity.this).title("No backup was saved");
+                d.text(error);
+                d.button("Close");
+                d.show();
             }
         });
     }
@@ -2899,7 +2902,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 .subtitle("Choose a backup to restore preferences and service configs");
         List<File> backups = BackupRestoreManager.listExistingBackups(this);
         if (backups.isEmpty()) {
-            d.text("No backups found in Download/" + BackupRestoreManager.BACKUP_DIR_NAME);
+            d.text("No backups found in " + BackupRestoreManager.folderName(this));
         }
         for (File bf : backups) {
             String dateStr = new SimpleDateFormat("MMM dd, yyyy \u2022 HH:mm", Locale.getDefault()).format(new Date(bf.lastModified()));

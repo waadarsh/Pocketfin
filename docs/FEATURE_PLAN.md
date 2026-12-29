@@ -80,6 +80,11 @@ page, and Settings split into seven pages. Released as 1.6.0 on 2026-12-29, part
 - **Backup and restore** to a folder or USB drive, and a **move to a new phone** with library paths fixed.
   Use Jellyfin's own backup if 12.4 has one. A backup is taken before Reset Jellyfin and Reinstall runtime.
 
+Status: built on 2026-12-29, not released. Jellyfin 12.4 has a backup API, but restoring through it needs
+a running server and an administrator sign-in, so Pocketfin's own file backup was completed instead.
+Export was tested on the S23; restore, a USB drive and a second phone were not. A new drive is pointed
+out, but its folders are not yet added to a library for you.
+
 ### Phase 4 (1.8.0): reach and extras
 
 - **LAN discovery and DLNA:** hold a Wi-Fi multicast lock while the server runs.
@@ -96,7 +101,6 @@ the limit as a line).
 
 ### Open questions
 
-- Does Jellyfin 12.4 have its own backup and restore?
 - The server service is a `specialUse` foreground service. Can it be started on boot that way?
 - Heat guard: lower the bitrate, allow fewer streams, or refuse new transcodes?
 - Cloudflare Tunnel: an account and a domain, or only the temporary trycloudflare link?

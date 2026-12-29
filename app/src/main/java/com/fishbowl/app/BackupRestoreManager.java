@@ -119,6 +119,11 @@ public final class BackupRestoreManager {
     /**
      * Lists existing backup zip files sorted descending by modification time.
      */
+    /** Where backups are written, as the owner would look for it. */
+    static String folderName(Context context) {
+        return getBackupDirectory(context).getPath().replace("/storage/emulated/0/", "");
+    }
+
     public static List<File> listExistingBackups(Context context) {
         Set<String> seenNames = new HashSet<>();
         List<File> list = new ArrayList<>();
@@ -795,11 +800,15 @@ public final class BackupRestoreManager {
             db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY,
                     corrupt -> {});
             if (db == null) return; // SQLiteDatabase provider stubbed/unavailable in unit test environment
-            try (Cursor c = db.rawQuery("PRAGMA integrity_check;", null)) {
+            // quick_check leaves out comparing indexes with their tables: Android lower-cases accented
+            // letters and Jellyfin does not, so a sound database fails that comparison here
+            try (Cursor c = db.rawQuery("PRAGMA quick_check;", null)) {
                 if (c != null && c.moveToFirst()) {
                     String result = c.getString(0);
                     if (!"ok".equalsIgnoreCase(result)) {
-                        throw new java.io.IOException("SQLite integrity check failed for " + dbFile.getName() + ": " + result);
+                        StringBuilder found = new StringBuilder(result);
+                        for (int i = 1; i < 5 && c.moveToNext(); i++) found.append("; ").append(c.getString(0));
+                        throw new java.io.IOException("SQLite integrity check failed for " + dbFile.getName() + ": " + found);
                     }
                 }
             }
