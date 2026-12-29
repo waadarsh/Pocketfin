@@ -2,6 +2,20 @@ package com.fishbowl.app.ui
 
 import android.content.Context
 import android.view.View
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +53,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -48,6 +63,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+
+private fun logPrefs(context: Context) = context.getSharedPreferences("pocketfin_log", Context.MODE_PRIVATE)
 
 object ActivityViews {
     @JvmStatic
@@ -67,8 +84,24 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                 .statusBarsPadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
+            val context = LocalContext.current
+            remember { ui.wrap = logPrefs(context).getBoolean("wrap", true) }
+            // Pausing holds what was on screen; clearing the log still empties it
+            var held by remember { mutableStateOf(ui.lines) }
+            if (ui.autoScroll || ui.lines.isEmpty()) SideEffect { held = ui.lines }
+            val source = if (ui.autoScroll || ui.lines.isEmpty()) ui.lines else held
+            val result by produceState(LogResult(), source, ui.filter, ui.query) {
+                value = withContext(Dispatchers.Default) { LogTools.filter(source, ui.filter, ui.query) }
+                ui.shown = value.lines
+            }
+            BoxWithConstraints(Modifier.widthIn(max = Dimens.contentMax).fillMaxSize()) {
+            // A short window scrolls as a whole, so the log never gets squeezed away
+            val short = maxHeight < 600.dp
             Column(
-                Modifier.widthIn(max = Dimens.contentMax).fillMaxSize().padding(Dimens.l),
+                Modifier
+                    .fillMaxSize()
+                    .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(Dimens.l),
                 verticalArrangement = Arrangement.spacedBy(Dimens.m),
             ) {
                 Column {
@@ -81,14 +114,19 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                 }
                 Summary(ui.errors, ui.warnings)
                 Filters(ui.filter, actions)
-                LogActions(ui.autoScroll, actions)
-                LogCard(ui, dark, Modifier.weight(1f))
+                SearchField(ui, result)
+                LogActions(ui, actions)
+                LogCard(ui, result.lines, dark, if (short) Modifier.height(280.dp) else Modifier.weight(1f))
                 Text(
-                    ui.status,
+                    ui.status.ifEmpty {
+                        "${result.lines.size} lines (${ui.filter.label}) \u2022 " +
+                            if (ui.autoScroll) "Following newest" else "Paused"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 BarClearance()
+            }
             }
         }
     }
@@ -129,14 +167,39 @@ private fun Filters(selected: LogFilter, actions: ActivityActions, modifier: Mod
     }
 }
 
+@Composable
+private fun SearchField(ui: ActivityUi, result: LogResult, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = ui.query,
+        onValueChange = { ui.query = it },
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Search the log") },
+        trailingIcon = if (ui.query.isEmpty()) null else {
+            { IconButton(onClick = { ui.query = "" }) { Icon(Icons.Filled.Close, "Clear search") } }
+        },
+        supportingText = if (ui.query.isEmpty()) null else {
+            { Text("${result.matches} ${if (result.matches == 1) "match" else "matches"}") }
+        },
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LogActions(autoScroll: Boolean, actions: ActivityActions, modifier: Modifier = Modifier) {
+private fun LogActions(ui: ActivityUi, actions: ActivityActions, modifier: Modifier = Modifier) {
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
         ToggleButton(
-            checked = autoScroll,
+            checked = ui.autoScroll,
             onCheckedChange = { actions.toggleAutoScroll() },
-        ) { Text(if (autoScroll) "Auto-scroll on" else "Auto-scroll off") }
+        ) { Text(if (ui.autoScroll) "Following" else "Paused") }
+        val context = LocalContext.current
+        ToggleButton(
+            checked = ui.wrap,
+            onCheckedChange = {
+                ui.wrap = it
+                logPrefs(context).edit().putBoolean("wrap", it).apply()
+            },
+        ) { Text(if (ui.wrap) "Wrapped" else "Unwrapped") }
         FilledTonalButton(onClick = actions::copyLogs) { Text("Copy") }
         TextButton(
             onClick = actions::clearLogs,
@@ -146,7 +209,7 @@ private fun LogActions(autoScroll: Boolean, actions: ActivityActions, modifier: 
 }
 
 @Composable
-private fun LogCard(ui: ActivityUi, dark: Boolean, modifier: Modifier = Modifier) {
+private fun LogCard(ui: ActivityUi, lines: List<LogLine>, dark: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -171,9 +234,9 @@ private fun LogCard(ui: ActivityUi, dark: Boolean, modifier: Modifier = Modifier
 
         val colors = MaterialTheme.colorScheme
         val warning = warningColor(dark)
-        val log = remember(ui.lines, colors, warning) {
-            buildAnnotatedString {
-                ui.lines.forEachIndexed { index, line ->
+        val log = remember(lines, ui.query, colors, warning) {
+            val text = buildAnnotatedString {
+                lines.forEachIndexed { index, line ->
                     if (index > 0) append('\n')
                     withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) { append("[JELLYFIN] ") }
                     val color = when (line.level) {
@@ -182,15 +245,29 @@ private fun LogCard(ui: ActivityUi, dark: Boolean, modifier: Modifier = Modifier
                         LogLevel.INFO -> colors.onSurface
                         LogLevel.DEBUG -> colors.onSurfaceVariant
                     }
-                    withStyle(SpanStyle(color = color)) { append(line.text) }
+                    withStyle(SpanStyle(color = color)) {
+                        val start = length
+                        append(line.text)
+                        val mark = SpanStyle(color = colors.onTertiaryContainer, background = colors.tertiaryContainer)
+                        LogTools.matches(line.text, ui.query).forEach {
+                            addStyle(mark, start + it.first, start + it.last + 1)
+                        }
+                    }
                 }
             }
+            text
         }
         SelectionContainer(Modifier.verticalScroll(scroll).padding(Dimens.m)) {
-            if (ui.lines.isEmpty()) {
-                Text(ui.emptyText, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (lines.isEmpty()) {
+                val empty = if (ui.query.isEmpty()) ui.emptyText else "No lines match the search"
+                Text(empty, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(log, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                Text(
+                    log,
+                    modifier = if (ui.wrap) Modifier else Modifier.horizontalScroll(rememberScrollState()),
+                    softWrap = ui.wrap,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
             }
         }
     }

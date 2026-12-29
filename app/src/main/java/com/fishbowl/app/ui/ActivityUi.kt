@@ -9,13 +9,23 @@ enum class LogFilter(val label: String) { ALL("All"), ERROR("Errors"), WARNING("
 
 enum class LogLevel { ERROR, WARNING, INFO, DEBUG }
 
-data class LogLine(val level: LogLevel, val text: String)
+/** [continuation] marks a line, such as a stack frame, that belongs to the entry above it. */
+data class LogLine @JvmOverloads constructor(
+    val level: LogLevel,
+    val text: String,
+    val continuation: Boolean = false,
+)
 
 /** What the Activity screen shows. The activity reads the log and writes it here. */
 class ActivityUi {
     var filter by mutableStateOf(LogFilter.ALL)
     var autoScroll by mutableStateOf(true)
     var lines by mutableStateOf(emptyList<LogLine>())
+
+    /** The lines on screen after pause, level filter and search. Copy takes these. */
+    var shown by mutableStateOf(emptyList<LogLine>())
+    var query by mutableStateOf("")
+    var wrap by mutableStateOf(true)
 
     /** Shown in place of the log when there are no lines. */
     var emptyText by mutableStateOf("")

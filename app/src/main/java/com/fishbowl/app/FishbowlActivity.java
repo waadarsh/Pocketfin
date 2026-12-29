@@ -1471,7 +1471,7 @@ public final class FishbowlActivity extends AppCompatActivity
     @Override
     public void copyLogs() {
         StringBuilder content = new StringBuilder();
-        for (LogLine line : activityUi.getLines()) {
+        for (LogLine line : activityUi.getShown()) {
             content.append("[JELLYFIN] ").append(line.getText()).append('\n');
         }
         if (content.length() == 0) content.append(activityUi.getEmptyText());
@@ -2000,24 +2000,21 @@ public final class FishbowlActivity extends AppCompatActivity
             }
         }
 
+        out = com.fishbowl.app.ui.LogTools.group(out);
         int errors = 0;
         int warnings = 0;
         for (LogLine line : out) {
+            if (line.getContinuation()) continue;
             if (line.getLevel() == LogLevel.ERROR) errors++;
             else if (line.getLevel() == LogLevel.WARNING) warnings++;
         }
         activityUi.setErrors(errors);
         activityUi.setWarnings(warnings);
         LogFilter chosen = activityUi.getFilter();
-        out.removeIf(line -> (chosen == LogFilter.ERROR && line.getLevel() != LogLevel.ERROR)
-                || (chosen == LogFilter.WARNING && line.getLevel() != LogLevel.WARNING && line.getLevel() != LogLevel.ERROR)
-                || (chosen == LogFilter.INFO && line.getLevel() != LogLevel.INFO));
-
         String filter = chosen.getLabel();
         activityUi.setLines(out);
         activityUi.setEmptyText("No Jellyfin logs recorded for the filter: " + filter);
-        activityUi.setStatus(out.size() + " lines (" + filter + ") \u2022 Auto-scroll "
-                + (activityUi.getAutoScroll() ? "on" : "off"));
+        activityUi.setStatus("");
     }
 
 
