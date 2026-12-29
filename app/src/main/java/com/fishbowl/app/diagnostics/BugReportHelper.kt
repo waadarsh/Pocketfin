@@ -242,21 +242,23 @@ object BugReportHelper {
             },
             if (isLongLog) Tone.WARNING else Tone.MUTED,
         )
-        // Full-width and stacked, the main one first and Cancel centred under them
-        dialog.action("Open GitHub", ButtonKind.PRIMARY) {
-            dialog.dismiss()
-            // Copied too, so that a long log can be pasted into the issue
-            copyReportToClipboard(activity, fullReport)
-            try {
-                activity.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } catch (t: Throwable) {
-                showFallbackErrorDialog(activity, fullReport)
-            }
-        }
         dialog.action("Copy report") { copyReportToClipboard(activity, fullReport) }
-        dialog.action("Cancel", ButtonKind.PLAIN) { dialog.dismiss() }
+        dialog.actionPair(
+            "Cancel", ButtonKind.RED, { dialog.dismiss() },
+            "Open GitHub", ButtonKind.PRIMARY,
+            {
+                dialog.dismiss()
+                // Copied too, so that a long log can be pasted into the issue
+                copyReportToClipboard(activity, fullReport)
+                try {
+                    activity.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (t: Throwable) {
+                    showFallbackErrorDialog(activity, fullReport)
+                }
+            },
+        )
         dialog.show()
     }
 

@@ -80,7 +80,7 @@ fun systemIsDark(): Boolean =
 
 enum class Tone { NORMAL, MUTED, ACCENT, GOOD, WARNING, BAD }
 
-enum class ButtonKind { PRIMARY, TONAL, PLAIN, DANGER }
+enum class ButtonKind { PRIMARY, TONAL, PLAIN, DANGER, RED }
 
 class TextBlock(text: String, tone: Tone, val mono: Boolean) {
     var text by mutableStateOf(text)
@@ -142,6 +142,8 @@ class ResultBlock {
 }
 
 private class HeadingBlock(val text: String)
+
+private class ButtonPairBlock(val left: ButtonBlock, val right: ButtonBlock)
 
 private class SpecsBlock(val items: List<Pair<String, String>>)
 
@@ -207,6 +209,18 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
     @JvmOverloads
     fun action(label: String, kind: ButtonKind = ButtonKind.TONAL, onClick: Runnable): ButtonBlock =
         ButtonBlock(label, kind, onClick).also { blocks.add(it) }
+
+    /** Two buttons of equal width side by side. Neither closes the dialog by itself. */
+    fun actionPair(
+        leftLabel: String,
+        leftKind: ButtonKind,
+        left: Runnable,
+        rightLabel: String,
+        rightKind: ButtonKind,
+        right: Runnable,
+    ) {
+        blocks.add(ButtonPairBlock(ButtonBlock(leftLabel, leftKind, left), ButtonBlock(rightLabel, rightKind, right)))
+    }
 
     fun toggle(title: String, detail: String, checked: Boolean, onChange: java.util.function.Consumer<Boolean>): SwitchBlock =
         SwitchBlock(title, detail, checked) { onChange.accept(it) }.also { blocks.add(it) }
@@ -408,6 +422,14 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 modifier = modifier.fillMaxWidth(),
             )
             is ButtonBlock -> KindButton(block.label, block.kind, block.enabled, block.onClick::run, modifier.fillMaxWidth())
+            is ButtonPairBlock -> Row(
+                modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.s),
+            ) {
+                listOf(block.left, block.right).forEach {
+                    KindButton(it.label, it.kind, it.enabled, it.onClick::run, Modifier.weight(1f))
+                }
+            }
             is SwitchBlock -> Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(block.title, style = MaterialTheme.typography.titleSmall)
@@ -529,6 +551,16 @@ internal fun KindButton(
         ButtonKind.PRIMARY -> Button(onClick, modifier, enabled) { Text(label) }
         ButtonKind.TONAL -> FilledTonalButton(onClick, modifier, enabled) { Text(label) }
         ButtonKind.PLAIN -> TextButton(onClick, modifier, enabled) { Text(label) }
+        ButtonKind.RED -> Button(
+            onClick,
+            modifier,
+            enabled,
+            colors = ButtonDefaults.buttonColors(
+                // The same red as Home's Stop button: in the dark theme plain "error" is a pale pink
+                containerColor = MaterialTheme.colorScheme.run { if (systemIsDark()) errorContainer else error },
+                contentColor = MaterialTheme.colorScheme.run { if (systemIsDark()) onErrorContainer else onError },
+            ),
+        ) { Text(label) }
         ButtonKind.DANGER -> OutlinedButton(
             onClick,
             modifier,
