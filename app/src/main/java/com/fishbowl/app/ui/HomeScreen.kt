@@ -123,6 +123,7 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
         Triple(3, R.drawable.ic_settings, "Settings"),
     )
     val scheme = MaterialTheme.colorScheme
+    val bar = barSize()
     Row(
         modifier.fillMaxWidth().navigationBarsPadding().padding(Dimens.s),
         horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
@@ -138,11 +139,11 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
             contentColor = if (ready) scheme.onPrimary else scheme.outline,
             shadowElevation = Dimens.barShadow,
         ) {
-            Box(Modifier.size(Dimens.barHeight), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(bar.height), contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Filled.PlayArrow,
                     if (ready) "Open Jellyfin" else "Jellyfin is not running",
-                    Modifier.size(Dimens.statusGlyph),
+                    Modifier.size(bar.glyph),
                 )
             }
         }
@@ -177,16 +178,18 @@ private fun Tabs(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) 
     val position by animateFloatAsState(lastIndex.toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "pill")
     val grow = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val bar = barSize()
+    val labelStyle = barLabel()
     // Each tab's left edge and width, as laid out this frame
     val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     Row(
-        modifier.height(Dimens.barHeight).padding(horizontal = Dimens.xs).drawBehind {
+        modifier.height(bar.height).padding(horizontal = Dimens.xs).drawBehind {
             if (selectedIndex < 0) return@drawBehind
             val from = position.toInt().coerceIn(0, items.size - 2)
             val (startX, startWidth) = bounds[from] ?: return@drawBehind
             val (endX, endWidth) = bounds[from + 1] ?: return@drawBehind
             val part = position - from
-            val pill = Dimens.barItem.toPx()
+            val pill = bar.item.toPx()
             drawRoundRect(
                 scheme.secondaryContainer,
                 topLeft = Offset(lerp(startX, endX, part), (size.height - pill) / 2),
@@ -211,15 +214,15 @@ private fun Tabs(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) 
                 color = Color.Transparent,
                 contentColor = content,
             ) {
-                Row(Modifier.height(Dimens.barItem).padding(horizontal = Dimens.m), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(bar.item).padding(horizontal = bar.pad), verticalAlignment = Alignment.CenterVertically) {
                     AnimatedVisibility(
                         selected,
                         enter = expandHorizontally(grow) + fadeIn(fade),
                         exit = shrinkHorizontally(grow) + fadeOut(fade),
                     ) {
-                        Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(Dimens.icon))
+                        Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(bar.icon))
                     }
-                    Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Text(label, style = labelStyle, maxLines = 1)
                 }
             }
         }
@@ -228,7 +231,7 @@ private fun Tabs(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) 
 
 @Composable
 internal fun BarClearance() {
-    Spacer(Modifier.navigationBarsPadding().height(Dimens.barClearance))
+    Spacer(Modifier.navigationBarsPadding().height(barSize().clearance))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
