@@ -18,7 +18,77 @@ other Jellyfin apps through the server's Custom CSS; the Vitals cards on Home (b
 Jellyfin's web view; the TMDB address fix; and a runtime that is pinned by checksum and downloaded at
 build time instead of living in git.
 
+## Releases by phase
+
+Phased plan of 2026-12-29 ([plan doc](https://claude.ai/artifact/SfpKBb3CNm6a8Cn8WnUZp8)). The numbered
+items further down are the ones planned earlier; each phase says where they went.
+
+Rules for every phase: logic in Java, interface in Compose with Material 3 Expressive; each feature is
+tested on the S23 with the real library before the phase is done; no push, merge, release, download or
+install without the owner's word; the running Jellyfin server is not stopped without asking; what
+Jellyfin or the phone already does is reused, not rebuilt.
+
+### Phase 0 (1.3.1): patch updates and strict checks
+
+Status: built, not released.
+
+- **Patch updates.** Copied from Drive Assist. Each release ships a patch from the previous APK
+  (`tools/make-patch.sh`, using `tools/patchgen/PatchGen.java`). The phone rebuilds the new APK from the
+  installed one (`BsPatch.java`), checks it against the release's `.sha256`, and downloads the full APK
+  if anything fails or a version was skipped.
+- **Strict update checks.** An update is refused when the APK's `.sha256` file or its signature is missing.
+
+1.3.0 has no patch code, so the step from 1.3.0 to 1.3.1 is a full download. The first patch a phone can
+use is the one from 1.3.1 to the release after it.
+
+### Phase 1 (1.4.0): keep the server alive and safe
+
+- **Battery exemption prompt** (item 2 below).
+- **Health alerts:** server crash or crash loop, low storage, running on battery too long.
+- **App lock:** fingerprint or PIN before Reset Jellyfin, Reinstall runtime and other wiping buttons.
+- **Storage page:** database, metadata, artwork, trickplay, transcode cache and logs. Clearing the cache
+  and logs works only while nothing is playing.
+
+Order: storage page first (its sizes feed the low-storage alert), then alerts, then the prompt and lock.
+
+### Phase 2 (1.5.0): heat and power
+
+- **Heat guard,** including transcoding (item 3 below). Direct play is left alone.
+- **Heavy Jellyfin tasks** (library scan, trickplay, chapter images, intro detection) only while charging
+  and cool.
+
+### Phase 3 (1.6.0): your data
+
+- **USB storage** (item 4 below). An unplugged drive must not make Jellyfin drop items.
+- **Backup and restore** to a folder or USB drive, and a **move to a new phone** with library paths fixed.
+  Use Jellyfin's own backup if 12.4 has one. A backup is taken before Reset Jellyfin and Reinstall runtime.
+
+### Phase 4 (1.7.0): reach and extras
+
+- **LAN discovery and DLNA:** hold a Wi-Fi multicast lock while the server runs.
+- **Plugin starter pack:** Playback Reporting, Chapter Images, Intro Skipper (third-party repository).
+- **Cloudflare Tunnel,** optional, beside Tailscale, off by default, with a warning that it makes the
+  server public.
+- **Start on boot** (item 1 below, start-on-boot part). Stays last.
+
+### Charts
+
+Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
+over time), the phase 1 storage page (what uses the space) and the phase 2 heat guard (temperature with
+the limit as a line).
+
+### Open questions
+
+- Does Jellyfin 12.4 have its own backup and restore?
+- Which foreground service type does the server service use? It decides how start on boot works.
+- Heat guard: lower the bitrate, allow fewer streams, or refuse new transcodes?
+- Cloudflare Tunnel: an account and a domain, or only the temporary trycloudflare link?
+- Is the third-party Intro Skipper repository acceptable?
+- One release per phase, or one per feature?
+
 ## Order
+
+The order the earlier items were first planned in. The phases above now set the release order.
 
 | Step | Feature | Size | Status |
 |---|---|---|---|
@@ -30,7 +100,8 @@ build time instead of living in git.
 | 5 | Remote access: Tailscale switch | small to medium | Card built (address, open or install Tailscale); the connect switch is not |
 | Held | NPU subtitles | large | On hold |
 
-Steps 1 and 2 can ship together.
+Item 2 ships in phase 1, items 3 and 4 in phases 2 and 3, and start on boot in phase 4. Restarting after a
+kill (the rest of item 1) is not in a phase yet.
 
 ## 0. Make the app ours
 
