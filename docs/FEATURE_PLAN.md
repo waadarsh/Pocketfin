@@ -51,7 +51,7 @@ use is the one from 1.3.1 to the release after it.
 
 Order: storage page first (its sizes feed the low-storage alert), then alerts, then the prompt and lock.
 
-Status: built on `feat/phase1-keep-alive`, partly tested on the S23, not released. "Nothing is playing" is
+Status: released as 1.4.0 on 2026-12-29, partly tested on the S23. "Nothing is playing" is
 judged from running transcodes and the app's outgoing traffic, not from Jellyfin's Sessions API, which
 needs a login. A paused direct play can go unnoticed.
 
