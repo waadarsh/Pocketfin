@@ -1,5 +1,7 @@
 package com.fishbowl.app.ui
 
+import io.github.waadarsh.expressivecharts.Status
+import io.github.waadarsh.expressivecharts.StatusRow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.material.icons.filled.Check
@@ -592,20 +594,12 @@ private fun Advanced(ui: SettingsUi, actions: SettingsActions) {
         NavRow(null, "Benchmarks", "Video and audio transcoding", actions::showBenchmarks)
     }
     Heading("Runtime")
+    RuntimeState(ui)
     SectionCard {
-        Text(
-            ui.runtimeStatus,
-            style = MaterialTheme.typography.bodyMedium,
-            color = when (ui.runtimeTone) {
-                RuntimeTone.OK -> MaterialTheme.colorScheme.tertiary
-                RuntimeTone.BUSY -> MaterialTheme.colorScheme.secondary
-                RuntimeTone.FAILED -> MaterialTheme.colorScheme.error
-            },
-        )
         if (ui.retryVisible) {
             Button(onClick = actions::retrySetup, Modifier.fillMaxWidth(), enabled = ui.runtimeIdle) { Text("Retry setup") }
         }
-        FilledTonalButton(onClick = actions::viewSetup, Modifier.fillMaxWidth()) { Text("View setup overview and logs") }
+        FilledTonalButton(onClick = actions::viewSetup, Modifier.fillMaxWidth()) { Text("View setup overview") }
         OutlinedButton(onClick = actions::reinstallRuntime, Modifier.fillMaxWidth(), enabled = ui.runtimeIdle) {
             Text("Reinstall runtime")
         }
@@ -618,6 +612,42 @@ private fun Advanced(ui: SettingsUi, actions: SettingsActions) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) { Text("Reset Jellyfin…") }
+    }
+}
+
+/** What the server runs on, as shipped inside the app. */
+private val RUNTIME_PARTS = listOf(
+    "Jellyfin server" to "12.4.0",
+    ".NET runtime" to "10.0.12",
+    "Jellyfin FFmpeg" to "8.1.3",
+    "System libraries" to "OpenSSL, SQLite",
+)
+
+/** Whether the runtime is in place and, when it is, what is in it. */
+@Composable
+private fun RuntimeState(ui: SettingsUi, modifier: Modifier = Modifier) {
+    Group(modifier) {
+        Surface(
+            Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.extraSmall,
+        ) {
+            StatusRow(
+                ui.runtimeTitle,
+                ui.runtimeDetail,
+                when (ui.runtimeTone) {
+                    RuntimeTone.OK -> Status.Ok
+                    RuntimeTone.BUSY -> Status.Warn
+                    RuntimeTone.FAILED -> Status.Error
+                },
+                Modifier.padding(horizontal = Dimens.l),
+            )
+        }
+        if (ui.runtimeTone == RuntimeTone.OK) {
+            RUNTIME_PARTS.forEach { (name, version) ->
+                SettingRow(name, null, trailing = { Text(version) })
+            }
+        }
     }
 }
 

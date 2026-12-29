@@ -86,7 +86,8 @@ private fun SetupScreen(ui: SetupUi, permissions: Permissions?, actions: SetupAc
                     Text(ui.preflight, style = MaterialTheme.typography.bodyMedium)
                 }
                 PermissionCard(permissions, actions)
-                if (ui.log.isNotEmpty()) LogCard(ui.log)
+                // Once installed, the Activity tab is where the log is read
+                if (ui.log.isNotEmpty() && !ui.installed) LogCard(ui.log)
                 if (!ui.installed && !ui.failed) {
                     Text(
                         "Keep Pocketfin open while the runtime unpacks. This only happens once.",

@@ -3677,36 +3677,23 @@ public final class FishbowlActivity extends AppCompatActivity
         String lastErr = JellyfinBootstrapper.getLastError();
         JellyfinController.State state = controller != null ? controller.getState() : JellyfinController.State.UNINITIALIZED;
 
-        StringBuilder sb = new StringBuilder();
         if (state == JellyfinController.State.INITIALIZING) {
-            sb.append("STATUS: EXTRACTING & CONFIGURING...\n");
-            String bMsg = controller.getBootstrapProgressMessage();
-            int bPct = controller.getBootstrapProgressPercent();
-            if (bMsg != null && !bMsg.isEmpty()) {
-                sb.append(bMsg).append(" (").append(bPct).append("%)\n");
-            }
-            sb.append("Please keep the application open until installation finishes.");
+            String step = controller.getBootstrapProgressMessage();
+            int percent = controller.getBootstrapProgressPercent();
+            String now = step == null || step.isEmpty() ? "" : step + " (" + percent + "%)\n";
+            settingsUi.setRuntimeTitle("Installing the runtime");
+            settingsUi.setRuntimeDetail(now + "Keep Pocketfin open until it finishes.");
             settingsUi.setRuntimeTone(RuntimeTone.BUSY);
         } else if (initialized) {
-            sb.append("STATUS: INSTALLED & VERIFIED\n");
-            sb.append("- Pocketfin & Jellyfin Core 12.4.0\n");
-            sb.append("- Microsoft .NET 10.0.12 Runtime Engine\n");
-            sb.append("- FFmpeg 7.1.4-Jellyfin Transcoder\n");
-            sb.append("- OpenSSL & SQLite3 System Libraries\n");
-            sb.append("Runtime binaries are fully verified in application storage.");
+            settingsUi.setRuntimeTitle("Installed");
+            settingsUi.setRuntimeDetail("The files the server needs are in place.");
             settingsUi.setRuntimeTone(RuntimeTone.OK);
         } else {
-            sb.append("STATUS: INSTALLATION FAILED / INCOMPLETE\n");
-            if (lastErr != null && !lastErr.isEmpty()) {
-                sb.append("Error detail: ").append(lastErr).append("\n");
-            } else {
-                sb.append("One or more runtime components are missing from storage.\n");
-            }
-            sb.append("Tap RETRY SETUP or REINSTALL RUNTIME to unpack fresh runtime binaries.");
+            String why = lastErr != null && !lastErr.isEmpty() ? lastErr : "Parts of the runtime are missing.";
+            settingsUi.setRuntimeTitle("Not installed");
+            settingsUi.setRuntimeDetail(why + "\nRetry setup or reinstall the runtime.");
             settingsUi.setRuntimeTone(RuntimeTone.FAILED);
         }
-
-        settingsUi.setRuntimeStatus(sb.toString());
 
         boolean failed = (!initialized && state != JellyfinController.State.INITIALIZING && state != JellyfinController.State.STARTING);
         boolean busy = (state == JellyfinController.State.INITIALIZING || state == JellyfinController.State.STARTING || state == JellyfinController.State.STOPPING);

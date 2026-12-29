@@ -87,7 +87,8 @@ class SettingsUi {
     var detectDownloads by mutableStateOf(false)
     var keepScreenOn by mutableStateOf(false)
 
-    var runtimeStatus by mutableStateOf("")
+    var runtimeTitle by mutableStateOf("")
+    var runtimeDetail by mutableStateOf("")
     var runtimeTone by mutableStateOf(RuntimeTone.OK)
     var retryVisible by mutableStateOf(false)
     var runtimeIdle by mutableStateOf(true)
