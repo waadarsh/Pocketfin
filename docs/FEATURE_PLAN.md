@@ -109,7 +109,10 @@ watching and for editing metadata and artwork.
 
 The owner signs in once; Pocketfin keeps only the server's API key, encrypted with the phone's keystore.
 
-Status: built on 2026-12-29, not released. Not yet tried against a signed-in server.
+Status: built on 2026-12-29, not released. Tried on the S23 against the signed-in server with a temporary
+library and user, removed afterwards: folders added and removed, rename, options, library access, live
+task progress. Not tried: first-time setup, setting or removing a password, moving a missing folder, and a
+stream on the dashboard. The screens then took the look of Home and Settings.
 
 ### Charts
 

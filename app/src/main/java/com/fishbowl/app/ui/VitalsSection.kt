@@ -24,11 +24,11 @@ import io.github.waadarsh.expressivecharts.GaugeChart
 
 /** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
 @Composable
-internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier) {
+internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier, title: String = "Vitals") {
     if (cards.isEmpty()) return
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Text(
-            "Vitals",
+            title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.xs, top = Dimens.s),
@@ -112,5 +112,7 @@ private fun iconFor(id: String): Int = when (id) {
     "storage" -> R.drawable.ic_vital_storage
     "network" -> R.drawable.ic_vital_network
     "streams" -> R.drawable.ic_vital_streams
+    "tasks" -> R.drawable.ic_activity
+    "users" -> R.drawable.ic_users
     else -> R.drawable.ic_vital_chip
 }

@@ -125,14 +125,7 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
         horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            Modifier.weight(1f, fill = false),
-            shape = CircleShape,
-            color = scheme.surfaceContainerHighest,
-            shadowElevation = Dimens.barShadow,
-        ) {
-            Tabs(items, ui.tab, actions::selectTab)
-        }
+        PillBar(items, ui.tab, actions::selectTab, Modifier.weight(1f, fill = false))
         // Dimmed while the server is not ready; a tap then goes Home, where Start is
         val ready = ui.openVisible && ui.openReady
         Surface(
@@ -150,6 +143,19 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
                 )
             }
         }
+    }
+}
+
+/** Destinations in a floating pill, each an id, an icon and a label. */
+@Composable
+internal fun PillBar(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shadowElevation = Dimens.barShadow,
+    ) {
+        Tabs(items, tab, select)
     }
 }
 
