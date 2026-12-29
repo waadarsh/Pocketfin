@@ -61,7 +61,7 @@ needs a login. A paused direct play can go unnoticed.
 - **Heavy Jellyfin tasks** (library scan, trickplay, chapter images, intro detection) only while charging
   and cool.
 
-Status: built on `feat/phase2-heat-guard`, partly tested on the S23, not released. Both switches are off
+Status: released as 1.5.0 on 2026-12-29, partly tested on the S23. Both switches are off
 until turned on. While hot, new video conversions are refused (copying the video and audio-only
 conversion still run). Heavy tasks are stopped and started again through Jellyfin's API, signing in
 with an administrator password the app keeps encrypted. "Run only while charging" from item 3 is not
