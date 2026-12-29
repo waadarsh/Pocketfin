@@ -117,6 +117,17 @@ task progress. Not tried: first-time setup, setting or removing a password, movi
 stream on the dashboard. The screens then took the look of Home and Settings. Quick Connect with a real code and signing out a
 real device were not tried.
 
+### 1.10.0: new components and three screen fixes
+
+expressive-charts 0.3.0. Loading placeholders, a live status line, library figures with the week's plays
+against the week before (only when the server's log goes back that far), an event timeline and a sortable
+table of signed-in devices on the server screens; rolling processor, memory and temperature figures on
+Home; a stepper for setup and restore, showing only stages the app really reports. Fixed: the setup
+screen on an installed phone, the layout of benchmark and codec audit results, and the memory profile
+choice (now a Material 3 Expressive segmented list).
+
+Status: built, not released. Partly tested on the S23; the restore stepper has not been run.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
