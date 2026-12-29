@@ -463,6 +463,7 @@ public final class FishbowlActivity extends AppCompatActivity
             ensureBootstrapStartedIfNeeded();
         } else {
             triggerAutoStartOnAppLaunchIfEnabled();
+            showWhatsNewAfterUpdate();
         }
     }
 
@@ -2026,6 +2027,70 @@ public final class FishbowlActivity extends AppCompatActivity
         else if (section == SettingsSection.PERMISSIONS) refreshPermissionsUI();
         else if (section == SettingsSection.SECURITY) refreshSecurityUsersUI();
         else if (section == SettingsSection.BACKUP) updateBackupStatusUI();
+        else if (section == SettingsSection.UPDATES) refreshChangelog();
+    }
+
+    private File releaseNotesCache() {
+        return new File(getFilesDir(), "release-notes.json");
+    }
+
+    /** Shows the saved notes at once, then the latest from GitHub. */
+    private void refreshChangelog() {
+        File cache = releaseNotesCache();
+        new Thread(() -> {
+            showChangelog(ReleaseNotes.saved(cache));
+            showChangelog(ReleaseNotes.refresh(cache));
+        }, "ReleaseNotesThread").start();
+    }
+
+    private void showChangelog(List<ReleaseNotes.Entry> entries) {
+        int installed = UpdateManager.getInstance(this).getCurrentVersionCode(this);
+        com.fishbowl.app.ui.ChangelogEntry current = null;
+        List<com.fishbowl.app.ui.ChangelogEntry> earlier = new java.util.ArrayList<>();
+        for (ReleaseNotes.Entry e : entries) {
+            com.fishbowl.app.ui.ChangelogEntry shown =
+                    new com.fishbowl.app.ui.ChangelogEntry(e.version, e.date, e.code, e.lines);
+            if (e.code == installed) current = shown;
+            else if (e.code < installed) earlier.add(shown);
+        }
+        final com.fishbowl.app.ui.ChangelogEntry now = current;
+        runOnUiThread(() -> {
+            settingsUi.setCurrentNotes(now);
+            settingsUi.setEarlierNotes(earlier);
+        });
+    }
+
+    /** Once after an update, shows what the new version changed. */
+    private void showWhatsNewAfterUpdate() {
+        android.content.SharedPreferences seen = getSharedPreferences("pocketfin_changelog", MODE_PRIVATE);
+        android.content.pm.PackageInfo info;
+        try {
+            info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return;
+        }
+        int installed = (int) info.getLongVersionCode();
+        int last = seen.getInt("seen_code", -1);
+        boolean updated = last >= 0 ? installed > last : info.lastUpdateTime != info.firstInstallTime;
+        if (!updated) {
+            seen.edit().putInt("seen_code", installed).apply();
+            return;
+        }
+        File cache = releaseNotesCache();
+        new Thread(() -> {
+            for (ReleaseNotes.Entry e : ReleaseNotes.refresh(cache)) {
+                if (e.code != installed) continue;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    PocketfinDialog d = new PocketfinDialog(this).title("What's new in " + e.version)
+                            .subtitle("Build " + e.code);
+                    d.text(android.text.TextUtils.join("\n", e.lines), Tone.NORMAL);
+                    d.button("Close").show();
+                    seen.edit().putInt("seen_code", installed).apply();
+                });
+                return;
+            }
+        }, "WhatsNewThread").start();
     }
 
     @Override

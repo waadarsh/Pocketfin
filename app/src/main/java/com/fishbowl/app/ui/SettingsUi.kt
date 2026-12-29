@@ -64,6 +64,8 @@ class SettingsUi {
     var updateProgress by mutableFloatStateOf(0f)
     var updateSize by mutableStateOf("")
     var updateNotes by mutableStateOf("")
+    var currentNotes by mutableStateOf<ChangelogEntry?>(null)
+    var earlierNotes by mutableStateOf(emptyList<ChangelogEntry>())
     var updateButton by mutableStateOf<String?>(null)
     var forceDownloadButton by mutableStateOf<String?>(null)
     var versions by mutableStateOf(emptyList<ServerVersion>())

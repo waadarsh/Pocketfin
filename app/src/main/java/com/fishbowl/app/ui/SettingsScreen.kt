@@ -520,6 +520,7 @@ private fun UpdatesSection(ui: SettingsUi, actions: SettingsActions, modifier: M
         reveal = ui.showUpdates, onRevealed = { ui.showUpdates = false },
     ) {
         UpdatePanel(ui, actions)
+        Changelog(ui.currentNotes, ui.earlierNotes)
         Heading("Channel")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf(false to "Stable", true to "Beta").forEachIndexed { index, (beta, label) ->
