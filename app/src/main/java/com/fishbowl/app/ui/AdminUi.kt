@@ -30,6 +30,11 @@ data class FolderRow(val path: String, val missing: Boolean, val onDrive: Boolea
 
 data class LibraryRow(val name: String, val type: String, val folders: List<FolderRow>)
 
+/** Plays on each of the last days, today last, and the titles played most. */
+data class PlaysChart(val days: List<String>, val counts: List<Int>, val top: List<CountRow>)
+
+data class FormatsChart(val resolutions: List<CountRow>, val codecs: List<CountRow>)
+
 data class DeviceRow(val id: String, val name: String, val detail: String, val own: Boolean)
 
 data class UserRow(val id: String, val name: String, val detail: String, val canDelete: Boolean)
@@ -52,6 +57,8 @@ class AdminUi {
     /** Whether the server takes Quick Connect codes; null until it has said. */
     var quickConnect by mutableStateOf<Boolean?>(null)
     var devices by mutableStateOf(emptyList<DeviceRow>())
+    var plays by mutableStateOf<PlaysChart?>(null)
+    var formats by mutableStateOf<FormatsChart?>(null)
 }
 
 interface AdminActions {

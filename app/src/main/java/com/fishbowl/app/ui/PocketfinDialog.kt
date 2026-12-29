@@ -62,9 +62,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import com.termux.R
-import io.github.waadarsh.expressivecharts.DonutChart
+import io.github.waadarsh.expressivecharts.ChartSeries
+import io.github.waadarsh.expressivecharts.HorizontalBarChart
 import kotlin.math.roundToInt
-import io.github.waadarsh.expressivecharts.PieEntry
 
 /** The phone's own light or dark setting. The app forces night mode on the activity, so ask the system. */
 fun systemIsDark(): Boolean =
@@ -121,7 +121,7 @@ private class RowBlock(
 
 private object LoadingBlock
 
-private class DonutBlock(val entries: List<PieEntry>, val format: (Float) -> String)
+private class BarsBlock(val labels: List<String>, val values: List<Float>, val format: (Float) -> String)
 
 /** Turns a number in a chart into text. */
 fun interface ValueText {
@@ -183,9 +183,9 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
 
     fun progress(): ProgressBlock = ProgressBlock().also { blocks.add(it) }
 
-    /** A donut of up to six parts, with their total in the middle. */
-    fun donut(labels: Array<String>, values: FloatArray, format: ValueText) {
-        blocks.add(DonutBlock(labels.mapIndexed { i, label -> PieEntry(label, values[i]) }, format::of))
+    /** One horizontal bar for each part, to compare their sizes. */
+    fun bars(labels: Array<String>, values: FloatArray, format: ValueText) {
+        blocks.add(BarsBlock(labels.toList(), values.toList(), format::of))
     }
 
     fun loading() {
@@ -329,10 +329,12 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     block.value = it
                     block.onChange?.run()
                 },
-                keyboardOptions = if (block.numeric) {
-                    KeyboardOptions(keyboardType = KeyboardType.Number)
-                } else {
-                    KeyboardOptions.Default
+                keyboardOptions = when {
+                    block.secret -> KeyboardOptions(
+                        keyboardType = if (block.numeric) KeyboardType.NumberPassword else KeyboardType.Password,
+                    )
+                    block.numeric -> KeyboardOptions(keyboardType = KeyboardType.Number)
+                    else -> KeyboardOptions.Default
                 },
                 label = { Text(block.label) },
                 visualTransformation = if (block.secret) PasswordVisualTransformation() else VisualTransformation.None,
@@ -385,7 +387,12 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 }
             }
             is ProgressBlock -> LinearWavyProgressIndicator(progress = { block.percent / 100f }, modifier.fillMaxWidth())
-            is DonutBlock -> DonutChart(block.entries, modifier.fillMaxWidth(), valueFormatter = block.format)
+            is BarsBlock -> HorizontalBarChart(
+                series = listOf(ChartSeries("Size", block.values)),
+                categories = block.labels,
+                modifier = modifier.fillMaxWidth(),
+                valueFormatter = block.format,
+            )
             LoadingBlock -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(Dimens.statusBadge))
             }

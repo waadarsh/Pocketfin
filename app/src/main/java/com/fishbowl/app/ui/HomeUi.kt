@@ -87,10 +87,12 @@ interface HomeActions {
 }
 
 /** One Vitals card. progress is 0 to 1 for the ring around the icon, or null when there is no ring to show. */
-data class VitalCard(
+data class VitalCard @JvmOverloads constructor(
     val id: String,
     val label: String,
     val value: String,
     val sub: String,
     val progress: Float?,
+    /** Recent readings from 0 to 1, oldest first, drawn as a line under the value. */
+    val trend: List<Float> = emptyList(),
 )

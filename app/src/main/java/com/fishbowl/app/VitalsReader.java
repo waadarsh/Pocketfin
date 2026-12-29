@@ -40,6 +40,11 @@ final class VitalsReader {
     /** Network ring is full at about 100 Mbit/s. */
     private static final double NETWORK_FULL_BYTES_PER_SECOND = 12_500_000d;
 
+    /** Kept while the app lives, so the lines are still there after a look at another tab. */
+    private static final List<Float> CPU_TREND = new ArrayList<>();
+    private static final List<Float> MEMORY_TREND = new ArrayList<>();
+    static final int TREND_SAMPLES = 60;
+
     private final Context context;
     private java.util.Map<Integer, Long> lastProcessTicks;
     private long lastTicksAtMs;
@@ -56,8 +61,8 @@ final class VitalsReader {
         long now = SystemClock.elapsedRealtime();
         List<VitalCard> cards = new ArrayList<>();
         cards.addAll(battery());
-        cards.add(cpu(now));
-        cards.add(memory());
+        cards.add(withTrend(cpu(now), CPU_TREND));
+        cards.add(withTrend(memory(), MEMORY_TREND));
         cards.add(storage(mediaDir));
         cards.add(network(now));
         int[] t = transcodes();
@@ -81,6 +86,21 @@ final class VitalsReader {
         out.add(batteryCard(percent, status));
         out.add(temperatureCard(b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE)));
         return out;
+    }
+
+    /** Adds the card's reading to its history. A stopped server or a missing reading ends the line. */
+    static VitalCard withTrend(VitalCard card, List<Float> history) {
+        synchronized (history) {
+            Float reading = card.getProgress();
+            if (reading == null) {
+                if (!"Measuring".equals(card.getSub())) history.clear();
+            } else {
+                history.add(reading);
+                if (history.size() > TREND_SAMPLES) history.remove(0);
+            }
+            return new VitalCard(card.getId(), card.getLabel(), card.getValue(), card.getSub(), reading,
+                    new ArrayList<>(history));
+        }
     }
 
     private VitalCard cpu(long now) {

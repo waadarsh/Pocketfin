@@ -21,6 +21,8 @@ import com.fishbowl.app.ui.AdminViews;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.CountRow;
 import com.fishbowl.app.ui.DeviceRow;
+import com.fishbowl.app.ui.FormatsChart;
+import com.fishbowl.app.ui.PlaysChart;
 import com.fishbowl.app.ui.DiskRow;
 import com.fishbowl.app.ui.FieldBlock;
 import com.fishbowl.app.ui.FolderRow;
@@ -44,6 +46,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -79,6 +86,10 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     private List<ServerData.Library> libraries = new ArrayList<>();
     private List<ServerData.User> users = new ArrayList<>();
     private List<ServerData.Device> devices = new ArrayList<>();
+    private static final int PAGE = 500;
+    /** Kept between visits to this screen. */
+    private static volatile FormatsChart formats;
+    private static volatile String formatsFor;
 
     /** What the folder being picked is for: kept in case Android ends the activity meanwhile. */
     private Bundle picking = new Bundle();
@@ -213,6 +224,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     private void change(Work work) {
         withKey(api -> {
             work.run(api);
+            formats = null;
             onUi(() -> {
                 Toast.makeText(this, "Done", Toast.LENGTH_SHORT).show();
                 reload();
@@ -367,7 +379,75 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                         known ? (float) disk.used / size : null));
             }
             onUi(() -> ui.setDisks(disks));
+
+            // Last, as these two read the most
+            if (admin != null) {
+                showPlays(api, admin);
+                showFormats(api, admin, totals.toString());
+            }
         }, null);
+    }
+
+    private void showPlays(ServerApi api, String admin) throws IOException, JSONException {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate today = LocalDate.now(zone);
+        String since = PlayStats.since(today, zone).toString();
+        PlayStats.Plays plays = new PlayStats.Plays();
+        for (int start = 0; ; start += PAGE) {
+            JSONArray entries = new JSONObject(api.get(ServerApi.query("/System/ActivityLog/Entries",
+                    "startIndex", String.valueOf(start), "limit", String.valueOf(PAGE), "minDate", since)))
+                    .getJSONArray("Items");
+            PlayStats.add(plays, entries, today, zone);
+            if (entries.length() < PAGE) break;
+        }
+        List<String> ids = new ArrayList<>(plays.byItem.keySet());
+        JSONArray items = new JSONArray();
+        for (int start = 0; start < ids.size(); start += 100) {
+            JSONArray found = new JSONObject(api.get(ServerApi.query("/Items", "userId", admin, "ids",
+                    String.join(",", ids.subList(start, Math.min(start + 100, ids.size()))))))
+                    .getJSONArray("Items");
+            for (int i = 0; i < found.length(); i++) items.put(found.getJSONObject(i));
+        }
+
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault());
+        List<String> days = new ArrayList<>();
+        List<Integer> counts = new ArrayList<>();
+        for (int i = 0; i < PlayStats.DAYS; i++) {
+            days.add(today.minusDays(PlayStats.DAYS - 1 - i).format(format));
+            counts.add(plays.perDay[i]);
+        }
+        PlaysChart chart = new PlaysChart(days, counts, chartRows(PlayStats.byTitle(plays, items), 8));
+        onUi(() -> ui.setPlays(chart));
+    }
+
+    /** Reading every video's streams is heavy, so it is kept until the library's totals change. */
+    private void showFormats(ServerApi api, String admin, String totals) throws IOException, JSONException {
+        FormatsChart chart = formats;
+        if (chart == null || !totals.equals(formatsFor)) {
+            PlayStats.Formats found = new PlayStats.Formats();
+            for (int start = 0; ; start += PAGE) {
+                JSONArray items = new JSONObject(api.get(ServerApi.query("/Items", "userId", admin,
+                        "recursive", "true", "includeItemTypes", "Movie,Episode,Video,MusicVideo",
+                        "fields", "MediaStreams", "enableImages", "false",
+                        "startIndex", String.valueOf(start), "limit", String.valueOf(PAGE))))
+                        .getJSONArray("Items");
+                PlayStats.addVideos(found, items);
+                if (items.length() < PAGE) break;
+            }
+            chart = new FormatsChart(chartRows(found.resolutions, 6), chartRows(found.codecs, 6));
+            formats = chart;
+            formatsFor = totals;
+        }
+        FormatsChart shown = chart;
+        onUi(() -> ui.setFormats(shown));
+    }
+
+    private static List<CountRow> chartRows(Map<String, Integer> counts, int limit) {
+        List<CountRow> rows = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : PlayStats.top(counts, limit)) {
+            rows.add(new CountRow(entry.getKey(), entry.getValue()));
+        }
+        return rows;
     }
 
     private void showPlaying(JSONArray sessions) throws JSONException {
@@ -414,7 +494,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             } catch (IOException | JSONException e) {
                 // The next tick reads the pages the ordinary way and connects again
             } finally {
-                if (socket == live) socket = null;
+                main.post(() -> {
+                    if (socket == live) socket = null;
+                });
             }
         }, "pocketfin-live").start();
     }
@@ -597,10 +679,15 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
 
     @Override
     public void moveFolder(String library, String path) {
-        Bundle wanted = new Bundle();
-        wanted.putString("add", library);
-        wanted.putString("replacing", path);
-        pick(wanted);
+        confirm("Replace this folder?", path + "\n\nIf its drive is only unplugged, cancel and plug it back in. "
+                        + "Once you choose another folder, " + library + " stops using this one. "
+                        + "No files are deleted.",
+                "Choose folder", () -> {
+                    Bundle wanted = new Bundle();
+                    wanted.putString("add", library);
+                    wanted.putString("replacing", path);
+                    pick(wanted);
+                });
     }
 
     private void pick(Bundle wanted) {
@@ -641,6 +728,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     public void renameLibrary(String library) {
         PocketfinDialog d = new PocketfinDialog(this).title("Rename library");
         FieldBlock name = d.field("Name", library);
+        // Jellyfin works a library's id out from its name, and users are limited by id
+        d.text("Users who see only chosen libraries lose this one when it is renamed. "
+                + "Tick it for them again under Users, Libraries.");
         d.button("Cancel");
         d.button("Rename", ButtonKind.PRIMARY, () -> {
             String chosen = name.getValue().trim();

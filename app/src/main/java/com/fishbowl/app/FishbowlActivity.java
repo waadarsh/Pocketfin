@@ -165,6 +165,7 @@ public final class FishbowlActivity extends AppCompatActivity
     private final Handler vitalsHandler = new Handler(Looper.getMainLooper());
     private VitalsReader vitalsReader;
     private boolean vitalsResumed = false;
+    private boolean openingJellyfin;
     private final Runnable vitalsRunnable = new Runnable() {
         @Override public void run() {
             final VitalsReader reader = vitalsReader;
@@ -1060,6 +1061,8 @@ public final class FishbowlActivity extends AppCompatActivity
 
     @Override
     public void openJellyfin() {
+        if (openingJellyfin) return;
+        openingJellyfin = true;
         new Thread(() -> {
             // A new server is set up here, so the web wizard is never needed
             boolean setUp = true;
@@ -1069,7 +1072,11 @@ public final class FishbowlActivity extends AppCompatActivity
                 // The web page shows what is wrong
             }
             Class<?> screen = setUp ? JellyfinWebActivity.class : ServerAdminActivity.class;
-            runOnUiThread(() -> startActivity(new Intent(this, screen)));
+            runOnUiThread(() -> {
+                openingJellyfin = false;
+                // Someone who has left in the meantime is not to have a screen thrown at them
+                if (vitalsResumed) startActivity(new Intent(this, screen));
+            });
         }).start();
     }
 
@@ -2744,7 +2751,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 if (isFinishing()) return;
                 PocketfinDialog d = new PocketfinDialog(this).title("Storage")
                         .subtitle("Server files: " + MediaStorageManager.formatBytes(sizes.total()));
-                d.donut(new String[] {"Database", "Metadata", "Artwork", "Trickplay", "Cache", "Logs"},
+                d.bars(new String[] {"Database", "Metadata", "Artwork", "Trickplay", "Cache", "Logs"},
                         new float[] {sizes.database, sizes.metadata, sizes.artwork, sizes.trickplay,
                                 sizes.transcodes, sizes.logs},
                         bytes -> MediaStorageManager.formatBytes((long) bytes));

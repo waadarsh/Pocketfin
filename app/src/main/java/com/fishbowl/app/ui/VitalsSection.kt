@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -21,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
 import io.github.waadarsh.expressivecharts.GaugeChart
+import io.github.waadarsh.expressivecharts.Sparkline
 
 /** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
 @Composable
@@ -93,6 +95,9 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (card.trend.size > 1) {
+                Sparkline(card.trend, Modifier.fillMaxWidth().height(Dimens.l * 2))
+            }
             Text(
                 card.sub,
                 style = MaterialTheme.typography.bodySmall,

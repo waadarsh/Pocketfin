@@ -56,8 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import com.termux.R
-import io.github.waadarsh.expressivecharts.DonutChart
-import io.github.waadarsh.expressivecharts.PieEntry
+import io.github.waadarsh.expressivecharts.BarChart
+import io.github.waadarsh.expressivecharts.ChartSeries
+import io.github.waadarsh.expressivecharts.HorizontalBarChart
 import kotlin.math.roundToInt
 
 object AdminViews {
@@ -229,6 +230,8 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
     }
 
     if (ui.counts.isNotEmpty()) Counts(ui.counts)
+    ui.plays?.let { Plays(it) }
+    ui.formats?.let { Formats(it) }
     if (ui.disks.isNotEmpty()) Storage(ui.disks)
     if (ui.recent.isNotEmpty()) {
         Heading("Recently added")
@@ -298,13 +301,6 @@ private fun NowPlaying(playing: List<PlayingRow>, modifier: Modifier = Modifier)
 private fun Counts(counts: List<CountRow>, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
         Text("In your libraries", style = MaterialTheme.typography.titleMediumEmphasized)
-        if (counts.size > 1) {
-            DonutChart(
-                counts.map { PieEntry(it.label, it.count.toFloat()) },
-                valueFormatter = { it.roundToInt().toString() },
-                centerLabel = "Items",
-            )
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             counts.forEach {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -312,6 +308,51 @@ private fun Counts(counts: List<CountRow>, modifier: Modifier = Modifier) {
                     Muted(it.label)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Plays(plays: PlaysChart, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+        SectionCard {
+            Text("Plays in the last 30 days", style = MaterialTheme.typography.titleMediumEmphasized)
+            if (plays.counts.all { it == 0 }) {
+                Muted("Nothing has been played in the last 30 days.")
+            } else {
+                BarChart(
+                    series = listOf(ChartSeries("Plays", plays.counts.map { it.toFloat() })),
+                    categories = plays.days,
+                    valueFormatter = { it.roundToInt().toString() },
+                )
+            }
+        }
+        if (plays.top.isNotEmpty()) Ranking("Most played", "Plays", plays.top)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Ranking(title: String, unit: String, rows: List<CountRow>, modifier: Modifier = Modifier) {
+    SectionCard(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+        HorizontalBarChart(
+            series = listOf(ChartSeries(unit, rows.map { it.count.toFloat() })),
+            categories = rows.map { it.label },
+            valueFormatter = { it.roundToInt().toString() },
+        )
+    }
+}
+
+@Composable
+private fun Formats(formats: FormatsChart, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+        if (formats.resolutions.isEmpty()) {
+            SectionCard { Muted("There are no videos in your libraries yet.") }
+        } else {
+            Ranking("Resolution", "Videos", formats.resolutions)
+            Ranking("Video codec", "Videos", formats.codecs)
         }
     }
 }
