@@ -18,10 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
 import io.github.waadarsh.expressivecharts.GaugeChart
+import io.github.waadarsh.expressivecharts.RollingNumber
 import io.github.waadarsh.expressivecharts.Sparkline
 
 /** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
@@ -89,12 +91,7 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                card.value,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Value(card)
             if (card.trend.size > 1) {
                 Sparkline(card.trend, Modifier.fillMaxWidth().height(Dimens.l * 2))
             }
@@ -108,6 +105,30 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** The readings that change from moment to moment; their digits roll to the new value. */
+private val ROLLING = setOf("cpu", "memory", "temperature")
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Value(card: VitalCard, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.headlineSmallEmphasized
+    if (card.id in ROLLING) {
+        RollingNumber(card.value, modifier, style = style, color = MaterialTheme.colorScheme.onSurface)
+    } else {
+        // The rolling digits keep a margin above and below; the same here keeps the cards level
+        val margin = with(LocalDensity.current) { (style.fontSize.toPx() * ROLL_MARGIN).toDp() }
+        Text(
+            card.value,
+            modifier.padding(vertical = margin),
+            style = style,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private const val ROLL_MARGIN = 0.15f
 
 private fun iconFor(id: String): Int = when (id) {
     "battery" -> R.drawable.ic_vital_battery

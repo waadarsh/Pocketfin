@@ -31,11 +31,26 @@ data class FolderRow(val path: String, val missing: Boolean, val onDrive: Boolea
 data class LibraryRow(val name: String, val type: String, val folders: List<FolderRow>)
 
 /** Plays on each of the last days, today last, and the titles played most. */
-data class PlaysChart(val days: List<String>, val counts: List<Int>, val top: List<CountRow>)
+data class PlaysChart(
+    val days: List<String>,
+    val counts: List<Int>,
+    val top: List<CountRow>,
+    /** Plays in the last seven days, and in the seven before when the server's log goes back that far. */
+    val week: Int,
+    val weekBefore: Int?,
+)
 
 data class FormatsChart(val resolutions: List<CountRow>, val codecs: List<CountRow>)
 
-data class DeviceRow(val id: String, val name: String, val detail: String, val own: Boolean)
+data class DeviceRow(
+    val id: String,
+    val name: String,
+    val app: String,
+    val user: String,
+    val minutesAgo: Long?,
+    val seen: String,
+    val own: Boolean,
+)
 
 data class UserRow(val id: String, val name: String, val detail: String, val canDelete: Boolean)
 
@@ -44,19 +59,27 @@ class AdminUi {
     var stage by mutableStateOf(AdminStage.LOADING)
     var page by mutableStateOf(AdminPage.DASHBOARD)
 
-    var playing by mutableStateOf(emptyList<PlayingRow>())
-    var jobs by mutableStateOf(emptyList<JobRow>())
-    var log by mutableStateOf(emptyList<LogRow>())
-    var disks by mutableStateOf(emptyList<DiskRow>())
-    var counts by mutableStateOf(emptyList<CountRow>())
+    // Null until the server has been asked, so that a placeholder shows and not "none"
+    var playing by mutableStateOf<List<PlayingRow>?>(null)
+    var jobs by mutableStateOf<List<JobRow>?>(null)
+    var log by mutableStateOf<List<LogRow>?>(null)
+    var disks by mutableStateOf<List<DiskRow>?>(null)
+    var counts by mutableStateOf<List<CountRow>?>(null)
     var recent by mutableStateOf(emptyList<String>())
-    var seen by mutableStateOf(emptyList<SeenRow>())
+    var seen by mutableStateOf<List<SeenRow>?>(null)
+
+    /** Whether the server answered the last time it was asked. */
+    var answering by mutableStateOf(true)
+    /** Whether the live feed is delivering. */
+    var live by mutableStateOf(false)
+    /** Whether part of the dashboard could not be read, so its placeholders stop. */
+    var unread by mutableStateOf(false)
 
     var libraries by mutableStateOf(emptyList<LibraryRow>())
     var users by mutableStateOf(emptyList<UserRow>())
     /** Whether the server takes Quick Connect codes; null until it has said. */
     var quickConnect by mutableStateOf<Boolean?>(null)
-    var devices by mutableStateOf(emptyList<DeviceRow>())
+    var devices by mutableStateOf<List<DeviceRow>?>(null)
     var plays by mutableStateOf<PlaysChart?>(null)
     var formats by mutableStateOf<FormatsChart?>(null)
 }
@@ -83,5 +106,5 @@ interface AdminActions {
     fun userPassword(id: String)
     fun deleteUser(id: String)
     fun quickConnect(id: String)
-    fun signOutDevice(id: String)
+    fun chooseDeviceToSignOut()
 }

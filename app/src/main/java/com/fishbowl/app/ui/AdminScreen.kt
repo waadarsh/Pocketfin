@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -40,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -53,12 +55,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import com.termux.R
 import io.github.waadarsh.expressivecharts.BarChart
 import io.github.waadarsh.expressivecharts.ChartSeries
+import io.github.waadarsh.expressivecharts.ChartSkeleton
+import io.github.waadarsh.expressivecharts.DataTable
+import io.github.waadarsh.expressivecharts.EventTimeline
 import io.github.waadarsh.expressivecharts.HorizontalBarChart
+import io.github.waadarsh.expressivecharts.Stat
+import io.github.waadarsh.expressivecharts.StatGroup
+import io.github.waadarsh.expressivecharts.Status
+import io.github.waadarsh.expressivecharts.StatusRow
+import io.github.waadarsh.expressivecharts.TableColumn
+import io.github.waadarsh.expressivecharts.TableSort
+import io.github.waadarsh.expressivecharts.TimelineEvent
+import io.github.waadarsh.expressivecharts.TrendDirection
+import io.github.waadarsh.expressivecharts.skeleton
+import java.text.NumberFormat
 import kotlin.math.roundToInt
 
 object AdminViews {
@@ -136,7 +153,7 @@ private fun Gate(stage: AdminStage, actions: AdminActions, modifier: Modifier = 
     SectionCard(modifier) {
         when (stage) {
             AdminStage.OFF -> {
-                Text("The server is not answering. Start it from Home, then try again.")
+                StatusRow("Server not answering", "Start it from Home, then try again.", Status.Off)
                 Button(onClick = actions::retry) { Text("Try again") }
             }
             AdminStage.SETUP -> {
@@ -209,17 +226,106 @@ private fun Modifier.underRow() = fillMaxWidth().padding(start = Dimens.l, end =
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
-    NowPlaying(ui.playing)
-    VitalsSection(glance(ui), title = "At a glance")
+    // A part that could not be read keeps no placeholder; the status line says why it is missing
+    val waiting = !ui.unread
+    ServerState(ui)
+    ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
+    Glance(ui, waiting)
 
     Heading("Tasks")
+    val jobs = ui.jobs
+    if (jobs == null) {
+        Placeholder(waiting, Dimens.skeletonRow)
+    } else {
+        Tasks(jobs, actions)
+    }
+
+    LibraryStats(ui.counts, ui.plays, waiting)
+    ui.plays?.let { Plays(it) } ?: ChartPlaceholder(waiting, "Plays in the last 30 days")
+    ui.formats?.let { Formats(it) } ?: ChartPlaceholder(waiting, "Resolution")
+    val disks = ui.disks
+    if (disks == null) {
+        ChartPlaceholder(waiting, "Storage")
+    } else if (disks.isNotEmpty()) {
+        Storage(disks)
+    }
+    if (ui.recent.isNotEmpty()) {
+        Heading("Recently added")
+        Group { ui.recent.forEach { SettingRow(it, null) } }
+    }
+    ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
+        Heading("Users")
+        Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
+    }
+    val log = ui.log
+    if (log == null) {
+        Heading("Activity")
+        repeat(3) { Placeholder(waiting, Dimens.skeletonRow) }
+    } else {
+        Activity(log)
+    }
+}
+
+/** Whether the server is running, and whether what is shown keeps up with it by itself. */
+@Composable
+private fun ServerState(ui: AdminUi, modifier: Modifier = Modifier) {
+    SectionCard(modifier) {
+        when {
+            !ui.answering -> StatusRow("Server not answering", "Trying again. Start it from Home if it is stopped.", Status.Off)
+            ui.unread -> StatusRow("Server running", "Part of this could not be read. Trying again.", Status.Warn)
+            ui.live -> StatusRow("Server running", "Live: changes show as they happen", Status.Live)
+            else -> StatusRow("Server running", "Not live just now; read again every few seconds", Status.Ok)
+        }
+    }
+}
+
+/** A shimmering block where something will be. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Placeholder(waiting: Boolean, height: Dp, modifier: Modifier = Modifier) {
+    if (!waiting) return
+    Box(modifier.fillMaxWidth().height(height).skeleton(true, MaterialTheme.shapes.extraLarge))
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ChartPlaceholder(waiting: Boolean, title: String, modifier: Modifier = Modifier) {
+    if (!waiting) return
+    SectionCard(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+        ChartSkeleton.Bar()
+    }
+}
+
+@Composable
+private fun Glance(ui: AdminUi, waiting: Boolean, modifier: Modifier = Modifier) {
+    val counts = ui.counts
+    val jobs = ui.jobs
+    val disks = ui.disks
+    val seen = ui.seen
+    if (counts != null && jobs != null && disks != null && seen != null) {
+        VitalsSection(glance(counts, jobs, disks, seen), modifier, title = "At a glance")
+    } else if (waiting) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Heading("At a glance")
+            repeat(2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                    repeat(2) { Placeholder(true, Dimens.skeletonTile, Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tasks(jobs: List<JobRow>, actions: AdminActions, modifier: Modifier = Modifier) {
     var allTasks by rememberSaveable { mutableStateOf(false) }
-    Group(Modifier.animateContentSize()) {
-        ui.jobs.filter { it.running }.forEach { Job(it, actions) }
-        if (ui.jobs.none { it.running }) SettingRow("No task is running", null)
+    Group(modifier.animateContentSize()) {
+        jobs.filter { it.running }.forEach { Job(it, actions) }
+        if (jobs.none { it.running }) SettingRow("No task is running", null)
         AnimatedVisibility(allTasks) {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.hair)) {
-                ui.jobs.filterNot { it.running }.forEach { Job(it, actions) }
+                jobs.filterNot { it.running }.forEach { Job(it, actions) }
             }
         }
         RowCard {
@@ -228,28 +334,19 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
             }
         }
     }
-
-    if (ui.counts.isNotEmpty()) Counts(ui.counts)
-    ui.plays?.let { Plays(it) }
-    ui.formats?.let { Formats(it) }
-    if (ui.disks.isNotEmpty()) Storage(ui.disks)
-    if (ui.recent.isNotEmpty()) {
-        Heading("Recently added")
-        Group { ui.recent.forEach { SettingRow(it, null) } }
-    }
-    if (ui.seen.isNotEmpty()) {
-        Heading("Users")
-        Group { ui.seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
-    }
-    if (ui.log.isNotEmpty()) Activity(ui.log)
 }
 
 /** The four figures worth seeing without scrolling. */
-private fun glance(ui: AdminUi): List<VitalCard> {
-    val running = ui.jobs.filter { it.running }
-    val fullest = ui.disks.filter { it.fraction != null }.maxByOrNull { it.fraction ?: 0f }
+private fun glance(
+    counts: List<CountRow>,
+    jobs: List<JobRow>,
+    disks: List<DiskRow>,
+    seen: List<SeenRow>,
+): List<VitalCard> {
+    val running = jobs.filter { it.running }
+    val fullest = disks.filter { it.fraction != null }.maxByOrNull { it.fraction ?: 0f }
     return listOf(
-        VitalCard("streams", "Library", ui.counts.sumOf { it.count }.toString(), "items to watch", null),
+        VitalCard("streams", "Library", counts.sumOf { it.count }.toString(), "items to watch", null),
         VitalCard(
             "tasks", "Tasks", running.size.toString(), running.firstOrNull()?.name ?: "running now",
             running.firstOrNull()?.progress,
@@ -258,7 +355,7 @@ private fun glance(ui: AdminUi): List<VitalCard> {
             "storage", "Storage", fullest?.fraction?.let { "${(it * 100).roundToInt()}%" } ?: "–",
             fullest?.detail?.substringBefore(" of ") ?: "Size not known", fullest?.fraction,
         ),
-        VitalCard("users", "Users", ui.seen.size.toString(), if (ui.seen.size == 1) "account" else "accounts", null),
+        VitalCard("users", "Users", seen.size.toString(), if (seen.size == 1) "account" else "accounts", null),
     )
 }
 
@@ -296,20 +393,42 @@ private fun NowPlaying(playing: List<PlayingRow>, modifier: Modifier = Modifier)
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** How much there is of each kind, and how much was played this week. */
 @Composable
-private fun Counts(counts: List<CountRow>, modifier: Modifier = Modifier) {
-    SectionCard(modifier) {
-        Text("In your libraries", style = MaterialTheme.typography.titleMediumEmphasized)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            counts.forEach {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(it.count.toString(), style = MaterialTheme.typography.headlineSmallEmphasized)
-                    Muted(it.label)
-                }
-            }
-        }
+private fun LibraryStats(counts: List<CountRow>?, plays: PlaysChart?, waiting: Boolean, modifier: Modifier = Modifier) {
+    if (counts == null) {
+        Placeholder(waiting, Dimens.skeletonTile, modifier)
+        return
     }
+    val number = NumberFormat.getIntegerInstance()
+    val stats = counts.map { Stat(it.label, number.format(it.count)) } +
+        listOfNotNull(plays?.let { weekStat(it, number) })
+    if (stats.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+        Heading("In your libraries")
+        StatGroup(stats)
+    }
+}
+
+private fun weekStat(plays: PlaysChart, number: NumberFormat): Stat {
+    val value = number.format(plays.week)
+    val before = plays.weekBefore ?: return Stat("Plays, last 7 days", value)
+    val change = plays.week - before
+    return Stat(
+        "Plays, last 7 days",
+        value,
+        deltaText = when {
+            change > 0 -> "+${number.format(change)}"
+            change < 0 -> "−${number.format(-change)}"
+            else -> "No change"
+        },
+        direction = when {
+            change > 0 -> TrendDirection.Up
+            change < 0 -> TrendDirection.Down
+            else -> TrendDirection.Flat
+        },
+        comparedTo = "vs the 7 days before",
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -373,24 +492,29 @@ private fun Storage(disks: List<DiskRow>, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Activity(log: List<LogRow>, modifier: Modifier = Modifier) {
     var all by rememberSaveable { mutableStateOf(false) }
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Heading("Activity")
-        Group {
-            (if (all) log else log.take(SHORT_LOG)).forEach { entry ->
-                SettingRow(entry.text, entry.time, trailing = if (entry.bad) {
-                    { Text("Problem", color = MaterialTheme.colorScheme.error) }
-                } else {
-                    null
-                })
-            }
+        SectionCard {
+            if (log.isEmpty()) Muted("Nothing has happened yet.")
+            val problem = MaterialTheme.colorScheme.error
+            EventTimeline(
+                (if (all) log else log.take(SHORT_LOG)).map {
+                    TimelineEvent(
+                        time = it.time,
+                        title = it.text,
+                        detail = if (it.bad) "Problem" else null,
+                        shape = if (it.bad) MaterialShapes.Diamond else null,
+                        color = if (it.bad) problem else Color.Unspecified,
+                    )
+                },
+            )
             if (log.size > SHORT_LOG) {
-                RowCard {
-                    TextButton(onClick = { all = !all }, Modifier.fillMaxWidth()) {
-                        Text(if (all) "Show less" else "Show more")
-                    }
+                TextButton(onClick = { all = !all }, Modifier.fillMaxWidth()) {
+                    Text(if (all) "Show less" else "Show more")
                 }
             }
         }
@@ -497,22 +621,44 @@ private fun LibraryMenu(library: String, actions: AdminActions, modifier: Modifi
 }
 
 @Composable
-private fun Devices(devices: List<DeviceRow>, actions: AdminActions, modifier: Modifier = Modifier) {
+private fun Devices(devices: List<DeviceRow>?, actions: AdminActions, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Heading("Signed-in devices")
-        Group {
-            if (devices.isEmpty()) SettingRow("No device is signed in", null)
-            devices.forEach { device ->
-                SettingRow(device.name, device.detail, trailing = {
-                    if (device.own) {
-                        Muted("This app")
-                    } else {
-                        TextButton(onClick = { actions.signOutDevice(device.id) }) { Text("Sign out") }
-                    }
-                })
+        if (devices == null) {
+            Placeholder(true, Dimens.skeletonTile)
+            return@Column
+        }
+        SectionCard {
+            if (devices.isEmpty()) {
+                Muted("No device is signed in")
+            } else {
+                DeviceTable(devices)
+            }
+            if (devices.any { !it.own }) {
+                FilledTonalButton(onClick = actions::chooseDeviceToSignOut, Modifier.fillMaxWidth()) {
+                    Text("Sign out a device…")
+                }
             }
         }
     }
+}
+
+/** The devices, sortable by any column; the one seen last is first to begin with. */
+@Composable
+private fun DeviceTable(devices: List<DeviceRow>, modifier: Modifier = Modifier) {
+    // The column sorts by minutes; the same number of minutes always reads the same
+    val seen = devices.associate { it.minutesAgo to it.seen }
+    DataTable(
+        devices,
+        listOf(
+            TableColumn<DeviceRow, String>("Device") { if (it.own) "${it.name} (this app)" else it.name },
+            TableColumn<DeviceRow, Long>("Last seen", numeric = true, format = { seen[it].orEmpty() }) { it.minutesAgo },
+            TableColumn<DeviceRow, String>("App") { it.app },
+            TableColumn<DeviceRow, String>("User") { it.user },
+        ),
+        modifier,
+        sort = TableSort(column = 1),
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

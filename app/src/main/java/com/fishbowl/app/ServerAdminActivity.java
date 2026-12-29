@@ -153,6 +153,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         main.removeCallbacks(tick);
         LiveSocket live = socket;
         socket = null;
+        ui.setLive(false);
         if (live != null) sender.execute(live::close);
         super.onPause();
     }
@@ -331,61 +332,77 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         List<DeviceRow> rows = new ArrayList<>();
         Instant now = Instant.now();
         for (ServerData.Device device : devices) {
-            String who = device.user.isEmpty() ? device.app : device.app + " · " + device.user;
-            rows.add(new DeviceRow(device.id, device.name,
-                    who + "\nLast seen " + ServerData.ago(device.lastActivity, now), device.own));
+            rows.add(new DeviceRow(device.id, device.name, device.app, device.user,
+                    ServerData.minutesAgo(device.lastActivity, now),
+                    ServerData.ago(device.lastActivity, now), device.own));
         }
         return rows;
     }
 
     private void loadDashboard() {
         withKey(api -> {
-            showPlaying(new JSONArray(api.get("/Sessions?activeWithinSeconds=960")));
-            showJobs(new JSONArray(api.get("/ScheduledTasks")));
-            showLog(api);
-            List<ServerData.User> people = ServerData.users(new JSONArray(api.get("/Users")));
-            List<SeenRow> seen = new ArrayList<>();
-            Instant now = Instant.now();
-            String admin = null;
-            for (ServerData.User user : people) {
-                seen.add(new SeenRow(user.name, ServerData.ago(user.lastActivity, now)));
-                if (admin == null && user.admin) admin = user.id;
-            }
-            onUi(() -> ui.setSeen(seen));
-
-            JSONObject totals = new JSONObject(api.get("/Items/Counts"));
-            List<CountRow> counts = new ArrayList<>();
-            String[][] kinds = {{"MovieCount", "Movies"}, {"SeriesCount", "Series"}, {"EpisodeCount", "Episodes"},
-                    {"SongCount", "Songs"}, {"AlbumCount", "Albums"}, {"BookCount", "Books"}};
-            for (String[] kind : kinds) {
-                if (totals.optInt(kind[0]) > 0) counts.add(new CountRow(kind[1], totals.optInt(kind[0])));
-            }
-            onUi(() -> ui.setCounts(counts));
-
-            if (admin != null) {
-                JSONArray latest = new JSONArray(api.get(ServerApi.query("/Items/Latest", "userId", admin, "limit", "8")));
-                List<String> recent = new ArrayList<>();
-                for (int i = 0; i < latest.length(); i++) recent.add(ServerData.title(latest.getJSONObject(i)));
-                onUi(() -> ui.setRecent(recent));
-            }
-
-            List<DiskRow> disks = new ArrayList<>();
-            for (ServerData.Disk disk : ServerData.disks(new JSONObject(api.get("/System/Info/Storage")))) {
-                long size = disk.used + disk.free;
-                boolean known = disk.used >= 0 && disk.free >= 0 && size > 0;
-                disks.add(new DiskRow(disk.library + ": " + disk.path,
-                        known ? MediaStorageManager.formatBytes(disk.free) + " free of "
-                                + MediaStorageManager.formatBytes(size) : "Size not known",
-                        known ? (float) disk.used / size : null));
-            }
-            onUi(() -> ui.setDisks(disks));
-
-            // Last, as these two read the most
-            if (admin != null) {
-                showPlays(api, admin);
-                showFormats(api, admin, totals.toString());
+            try {
+                readDashboard(api);
+                onUi(() -> ui.setUnread(false));
+            } catch (IOException | JSONException e) {
+                // A refusal is still an answer
+                boolean answered = !(e instanceof IOException) || e instanceof ServerApi.Refused;
+                onUi(() -> {
+                    ui.setAnswering(answered);
+                    ui.setUnread(true);
+                });
+                throw e;
             }
         }, null);
+    }
+
+    private void readDashboard(ServerApi api) throws IOException, JSONException {
+        showPlaying(new JSONArray(api.get("/Sessions?activeWithinSeconds=960")));
+        onUi(() -> ui.setAnswering(true));
+        showJobs(new JSONArray(api.get("/ScheduledTasks")));
+        showLog(api);
+        List<ServerData.User> people = ServerData.users(new JSONArray(api.get("/Users")));
+        List<SeenRow> seen = new ArrayList<>();
+        Instant now = Instant.now();
+        String admin = null;
+        for (ServerData.User user : people) {
+            seen.add(new SeenRow(user.name, ServerData.ago(user.lastActivity, now)));
+            if (admin == null && user.admin) admin = user.id;
+        }
+        onUi(() -> ui.setSeen(seen));
+
+        JSONObject totals = new JSONObject(api.get("/Items/Counts"));
+        List<CountRow> counts = new ArrayList<>();
+        String[][] kinds = {{"MovieCount", "Movies"}, {"SeriesCount", "Series"}, {"EpisodeCount", "Episodes"},
+                {"SongCount", "Songs"}, {"AlbumCount", "Albums"}, {"BookCount", "Books"}};
+        for (String[] kind : kinds) {
+            if (totals.optInt(kind[0]) > 0) counts.add(new CountRow(kind[1], totals.optInt(kind[0])));
+        }
+        onUi(() -> ui.setCounts(counts));
+
+        if (admin != null) {
+            JSONArray latest = new JSONArray(api.get(ServerApi.query("/Items/Latest", "userId", admin, "limit", "8")));
+            List<String> recent = new ArrayList<>();
+            for (int i = 0; i < latest.length(); i++) recent.add(ServerData.title(latest.getJSONObject(i)));
+            onUi(() -> ui.setRecent(recent));
+        }
+
+        List<DiskRow> disks = new ArrayList<>();
+        for (ServerData.Disk disk : ServerData.disks(new JSONObject(api.get("/System/Info/Storage")))) {
+            long size = disk.used + disk.free;
+            boolean known = disk.used >= 0 && disk.free >= 0 && size > 0;
+            disks.add(new DiskRow(disk.library + ": " + disk.path,
+                    known ? MediaStorageManager.formatBytes(disk.free) + " free of "
+                            + MediaStorageManager.formatBytes(size) : "Size not known",
+                    known ? (float) disk.used / size : null));
+        }
+        onUi(() -> ui.setDisks(disks));
+
+        // Last, as these two read the most
+        if (admin != null) {
+            showPlays(api, admin);
+            showFormats(api, admin, totals.toString());
+        }
     }
 
     private void showPlays(ServerApi api, String admin) throws IOException, JSONException {
@@ -416,7 +433,8 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             days.add(today.minusDays(PlayStats.DAYS - 1 - i).format(format));
             counts.add(plays.perDay[i]);
         }
-        PlaysChart chart = new PlaysChart(days, counts, chartRows(PlayStats.byTitle(plays, items), 8));
+        PlaysChart chart = new PlaysChart(days, counts, chartRows(PlayStats.byTitle(plays, items), 8),
+                PlayStats.lastWeek(plays), PlayStats.weekBefore(plays, today));
         onUi(() -> ui.setPlays(chart));
     }
 
@@ -495,13 +513,19 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                 // The next tick reads the pages the ordinary way and connects again
             } finally {
                 main.post(() -> {
-                    if (socket == live) socket = null;
+                    if (socket == live) {
+                        socket = null;
+                        ui.setLive(false);
+                    }
                 });
             }
         }, "pocketfin-live").start();
     }
 
     private void received(LiveSocket live, JSONObject message) {
+        onUi(() -> {
+            if (socket == live) ui.setLive(true);
+        });
         try {
             switch (message.optString("MessageType")) {
                 case "Sessions":
@@ -828,7 +852,23 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     @Override
-    public void signOutDevice(String id) {
+    public void chooseDeviceToSignOut() {
+        PocketfinDialog d = new PocketfinDialog(this).title("Sign out a device");
+        Instant now = Instant.now();
+        for (ServerData.Device device : devices) {
+            // Pocketfin's own session is how this screen reaches the server
+            if (device.own) continue;
+            String who = device.user.isEmpty() ? device.app : device.app + " · " + device.user;
+            d.row(device.name, who + "\nLast seen " + ServerData.ago(device.lastActivity, now), "", Tone.NORMAL, () -> {
+                d.dismiss();
+                signOutDevice(device.id);
+            });
+        }
+        d.button("Cancel");
+        d.show();
+    }
+
+    private void signOutDevice(String id) {
         for (ServerData.Device device : devices) {
             if (!device.id.equals(id) || device.own) continue;
             String warning = device.web

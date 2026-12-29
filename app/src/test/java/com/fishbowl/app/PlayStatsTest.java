@@ -1,6 +1,7 @@
 package com.fishbowl.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import org.json.JSONArray;
 import org.junit.Test;
@@ -55,5 +56,38 @@ public class PlayStatsTest {
                 + "{\"Name\":\"no streams\"}]"));
         assertEquals("{1080p=1, 4K=1}", formats.resolutions.toString());
         assertEquals("{H.264=1, HEVC=1}", formats.codecs.toString());
+    }
+
+    private static PlayStats.Plays logOf(String... entries) throws Exception {
+        PlayStats.Plays plays = new PlayStats.Plays();
+        PlayStats.add(plays, new JSONArray("[" + String.join(",", entries) + "]"), TODAY, ZONE);
+        return plays;
+    }
+
+    private static String play(String day) {
+        return entry("VideoPlayback", day + "T06:00:00Z", "a");
+    }
+
+    @Test
+    public void theWeekIsSetAgainstTheOneBeforeIt() throws Exception {
+        // Today is 30 March: this week is 24 to 30, the one before 17 to 23
+        PlayStats.Plays plays = logOf(play("2026-03-30"), play("2026-03-24"), play("2026-03-23"),
+                play("2026-03-17"), play("2026-03-20"), play("2026-03-16"));
+        assertEquals(2, PlayStats.lastWeek(plays));
+        assertEquals(Integer.valueOf(3), PlayStats.weekBefore(plays, TODAY));
+    }
+
+    @Test
+    public void noChangeIsGivenWhenTheLogDoesNotCoverTheWeekBefore() throws Exception {
+        assertNull(PlayStats.weekBefore(logOf(), TODAY));
+        assertNull(PlayStats.weekBefore(logOf(play("2026-03-30"), play("2026-03-17")), TODAY));
+    }
+
+    @Test
+    public void anyEntryShowsHowFarBackTheLogGoes() throws Exception {
+        PlayStats.Plays plays = logOf(play("2026-03-30"),
+                entry("SessionStarted", "2026-03-10T06:00:00Z", "a"));
+        assertEquals(1, PlayStats.lastWeek(plays));
+        assertEquals(Integer.valueOf(0), PlayStats.weekBefore(plays, TODAY));
     }
 }

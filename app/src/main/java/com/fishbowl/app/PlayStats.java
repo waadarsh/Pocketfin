@@ -18,12 +18,15 @@ import java.util.Map;
 final class PlayStats {
 
     static final int DAYS = 30;
+    private static final int WEEK = 7;
 
     static final class Plays {
         /** One count for each of the last {@link #DAYS} days, today last. */
         final int[] perDay = new int[DAYS];
         final Map<String, Integer> byItem = new LinkedHashMap<>();
         int total;
+        /** The oldest day the log has any entry for, to tell how far back it really goes. */
+        LocalDate oldest;
     }
 
     static final class Formats {
@@ -40,15 +43,36 @@ final class PlayStats {
     static void add(Plays plays, JSONArray entries, LocalDate today, ZoneId zone) throws JSONException {
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.getJSONObject(i);
+            LocalDate day = Instant.parse(entry.getString("Date")).atZone(zone).toLocalDate();
+            if (plays.oldest == null || day.isBefore(plays.oldest)) plays.oldest = day;
             String type = entry.optString("Type");
             if (!type.equals("VideoPlayback") && !type.equals("AudioPlayback")) continue;
-            LocalDate day = Instant.parse(entry.getString("Date")).atZone(zone).toLocalDate();
             long age = ChronoUnit.DAYS.between(day, today);
             if (age < 0 || age >= DAYS) continue;
             plays.perDay[DAYS - 1 - (int) age]++;
             plays.total++;
             if (!entry.isNull("ItemId")) plays.byItem.merge(entry.getString("ItemId"), 1, Integer::sum);
         }
+    }
+
+    /** Plays in the last seven days, today included. */
+    static int lastWeek(Plays plays) {
+        return sum(plays, DAYS - WEEK);
+    }
+
+    /**
+     * Plays in the seven days before those, or null when the log does not reach back past them:
+     * a count over part of a week would make the change look bigger than it is.
+     */
+    static Integer weekBefore(Plays plays, LocalDate today) {
+        if (plays.oldest == null || !plays.oldest.isBefore(today.minusDays(2 * WEEK - 1))) return null;
+        return sum(plays, DAYS - 2 * WEEK);
+    }
+
+    private static int sum(Plays plays, int from) {
+        int sum = 0;
+        for (int i = from; i < from + WEEK; i++) sum += plays.perDay[i];
+        return sum;
     }
 
     /**

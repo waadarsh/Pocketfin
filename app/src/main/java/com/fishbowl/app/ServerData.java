@@ -245,15 +245,22 @@ final class ServerData {
         return disks;
     }
 
+    /** Whole minutes from the server's time to {@code now}, or null when there is no readable time. */
+    static Long minutesAgo(String date, Instant now) {
+        if (date == null || date.isEmpty()) return null;
+        try {
+            return (now.getEpochSecond() - Instant.parse(date).getEpochSecond()) / 60;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
     /** How long before {@code now} the server's time was. */
     static String ago(String date, Instant now) {
         if (date == null || date.isEmpty()) return "never";
-        long minutes;
-        try {
-            minutes = (now.getEpochSecond() - Instant.parse(date).getEpochSecond()) / 60;
-        } catch (DateTimeParseException e) {
-            return "";
-        }
+        Long since = minutesAgo(date, now);
+        if (since == null) return "";
+        long minutes = since;
         if (minutes < 1) return "just now";
         if (minutes < 60) return minutes + " min ago";
         if (minutes < 60 * 24) return minutes / 60 + " h ago";

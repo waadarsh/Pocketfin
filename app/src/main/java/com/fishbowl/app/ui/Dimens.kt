@@ -20,6 +20,8 @@ internal object Dimens {
     val chart = 140.dp
     val vitalRing = 40.dp
     val vitalGlyph = 20.dp
+    val skeletonRow = 72.dp
+    val skeletonTile = 128.dp
     val contentMax = 640.dp
 
     val barHeight = 60.dp

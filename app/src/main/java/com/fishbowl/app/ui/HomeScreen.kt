@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.height
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.Goal
 import io.github.waadarsh.expressivecharts.LineChart
+import io.github.waadarsh.expressivecharts.Status
+import io.github.waadarsh.expressivecharts.StatusDot
 import kotlin.math.roundToInt
 import android.content.Context
 import android.view.View
@@ -341,6 +343,13 @@ private fun Header(version: String, modifier: Modifier = Modifier) {
     }
 }
 
+private fun statusMark(status: ServerStatus) = when (status) {
+    ServerStatus.RUNNING -> Status.Live
+    ServerStatus.STARTING, ServerStatus.STOPPING -> Status.Warn
+    ServerStatus.FAILED -> Status.Error
+    ServerStatus.STOPPED -> Status.Off
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StatusCard(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
@@ -386,11 +395,18 @@ private fun StatusCard(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
             }
             Column(Modifier.padding(start = Dimens.l)) {
                 Text(ui.statusTitle, style = MaterialTheme.typography.headlineSmallEmphasized)
-                Text(
-                    if (ui.status == ServerStatus.RUNNING && ui.uptime.isNotEmpty()) "Up ${ui.uptime}"
-                    else "Jellyfin on this phone",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.xs),
+                ) {
+                    // The title says the state, so the dot needs no words of its own
+                    StatusDot(statusMark(ui.status), contentDescription = null)
+                    Text(
+                        if (ui.status == ServerStatus.RUNNING && ui.uptime.isNotEmpty()) "Up ${ui.uptime}"
+                        else "Jellyfin on this phone",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         ServerButtons(ui, actions)
