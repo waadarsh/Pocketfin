@@ -61,6 +61,7 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                             value = progress,
                             range = 0f..1f,
                             valueLabel = "",
+                            wavy = false,
                             height = Dimens.vitalRing,
                         )
                     } else {
