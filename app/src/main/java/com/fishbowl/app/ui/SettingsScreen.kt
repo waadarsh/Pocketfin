@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +68,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.Role
 import com.fishbowl.app.LiveUpdate
+import com.fishbowl.app.MediaStorageManager
+import io.github.waadarsh.expressivecharts.DonutChart
+import io.github.waadarsh.expressivecharts.PieEntry
 
 object SettingsViews {
     @JvmStatic
@@ -256,14 +257,11 @@ private fun Storage(ui: SettingsUi, actions: SettingsActions, modifier: Modifier
         Text(ui.storageTitle, style = MaterialTheme.typography.titleLargeEmphasized)
         Secondary(ui.storageSubtitle)
         if (ui.storage.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().height(Dimens.m).clip(MaterialTheme.shapes.small),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.hair),
-            ) {
-                ui.storage.filter { it.fraction > 0f }.forEach {
-                    Box(Modifier.weight(it.fraction).fillMaxHeight().background(sliceColor(it.kind)))
-                }
-            }
+            DonutChart(
+                ui.storage.map { PieEntry(it.title, it.bytes.toFloat(), sliceColor(it.kind)) },
+                valueFormatter = { MediaStorageManager.formatBytes(it.toLong()) },
+                centerLabel = "In all",
+            )
         }
         ui.storage.forEach { slice ->
             val open: (() -> Unit)? = when (slice.kind) {
@@ -299,7 +297,7 @@ private fun DriveCard(drive: Drive, syncing: Boolean, actions: SettingsActions, 
         Secondary(drive.path)
         Text(if (drive.readOnly) "Read-only" else "Mounted, read and write", style = MaterialTheme.typography.labelLarge)
         Secondary(drive.stats)
-        drive.usedFraction?.let { used -> LinearWavyProgressIndicator(progress = { used }, Modifier.fillMaxWidth()) }
+        drive.usedFraction?.let { UsageBar(it) }
         Secondary("Buffered atomic writes protect FAT and exFAT drives. Safe flush writes everything to the drive.")
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
             val half = Modifier.weight(1f)

@@ -19,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -144,7 +143,7 @@ private fun Drive(drive: StorageDrive, actions: StorageActions, modifier: Modifi
         Muted(drive.path)
         drive.capacity?.let {
             Muted(it)
-            LinearWavyProgressIndicator(progress = { drive.usedFraction }, Modifier.fillMaxWidth())
+            UsageBar(drive.usedFraction)
         }
         if (drive.folders.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {

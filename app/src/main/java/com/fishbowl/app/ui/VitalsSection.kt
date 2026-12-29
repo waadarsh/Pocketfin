@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
+import io.github.waadarsh.expressivecharts.GaugeChart
 
 /** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
 @Composable
@@ -57,11 +57,11 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                 Box(Modifier.size(Dimens.vitalRing), contentAlignment = Alignment.Center) {
                     val progress = card.progress
                     if (progress != null) {
-                        CircularWavyProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.size(Dimens.vitalRing),
-                            color = scheme.primary,
-                            trackColor = scheme.surfaceContainerHighest,
+                        GaugeChart(
+                            value = progress,
+                            range = 0f..1f,
+                            valueLabel = "",
+                            height = Dimens.vitalRing,
                         )
                     } else {
                         Surface(

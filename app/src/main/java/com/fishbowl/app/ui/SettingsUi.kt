@@ -14,7 +14,7 @@ data class StorageSlice(
     val detail: String,
     val size: String,
     val percent: Int,
-    val fraction: Float,
+    val bytes: Long,
 )
 
 data class Drive(val name: String, val path: String, val readOnly: Boolean, val stats: String, val usedFraction: Float?)

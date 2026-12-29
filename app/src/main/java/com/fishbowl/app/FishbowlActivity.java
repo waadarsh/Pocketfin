@@ -2489,8 +2489,7 @@ public final class FishbowlActivity extends AppCompatActivity
 
     private static StorageSlice storageSlice(SliceKind kind, String title, String detail, long bytes, long total) {
         int percent = total > 0 ? (int) Math.round((double) bytes * 100.0 / total) : 0;
-        float fraction = bytes <= 0 ? 0f : Math.max(0.02f, (float) bytes / Math.max(1, total));
-        return new StorageSlice(kind, title, detail, MediaStorageManager.formatBytes(bytes), percent, fraction);
+        return new StorageSlice(kind, title, detail, MediaStorageManager.formatBytes(bytes), percent, bytes);
     }
 
     private void showStoragePage() {
