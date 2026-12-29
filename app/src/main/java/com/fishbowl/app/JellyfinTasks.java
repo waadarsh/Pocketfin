@@ -128,7 +128,11 @@ final class JellyfinTasks {
                 }
             }
             int code = connection.getResponseCode();
-            if (code == 401) token = null; // signed in again at the next check
+            if (code == 401) {
+                // A revoked key is forgotten; either way the next check signs in again
+                if (token.equals(AdminKey.load(context))) AdminKey.clear(context);
+                token = null;
+            }
             if (code >= 300) throw new IOException(method + " " + path + " answered " + code);
             return code == 204 ? "" : read(connection.getInputStream());
         } finally {
@@ -137,6 +141,8 @@ final class JellyfinTasks {
     }
 
     private void signIn(Context context) throws IOException, JSONException {
+        token = AdminKey.load(context);
+        if (token != null) return;
         JellyfinAccountManager.JellyfinUser user = signInUser(JellyfinAccountManager.getRegisteredUsers(context));
         if (user == null) throw new IOException("No administrator password is known");
         HttpURLConnection connection = open("POST", "/Users/AuthenticateByName", CLIENT);
