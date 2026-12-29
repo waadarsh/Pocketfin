@@ -225,6 +225,11 @@ private fun General(ui: SettingsUi, actions: SettingsActions) {
         SettingRow("Start on app launch", "Start the Jellyfin server when you open Pocketfin", trailing = {
             Switch(checked = ui.autoStart, onCheckedChange = actions::setAutoStart)
         })
+        SettingRow(
+            "Start when the phone starts",
+            "After a restart and the first unlock, starts the server again if it was running.",
+            trailing = { Switch(checked = ui.startOnBoot, onCheckedChange = actions::setStartOnBoot) },
+        )
         SettingRow("Pocketfin look for Jellyfin", "Themes the Jellyfin pages in this app and in other Jellyfin apps that use your server. Takes effect after a server restart.", trailing = {
             Switch(checked = ui.webTheme, onCheckedChange = actions::setWebTheme)
         })

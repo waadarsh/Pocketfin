@@ -1976,6 +1976,7 @@ public final class FishbowlActivity extends AppCompatActivity
     private View buildSettingsTab() {
         SharedPreferences prefs = getFishbowlPrefs();
         settingsUi.setAutoStart(prefs.getBoolean("auto_start_app", prefs.getBoolean("auto_start", false)));
+        settingsUi.setStartOnBoot(BootReceiver.isOn(this));
         settingsUi.setVideoChip(VideoChip.isSwitchedOn());
         settingsUi.setWebTheme(WebTheme.isOn(this));
         refreshMemoryProfile();
@@ -2018,6 +2019,12 @@ public final class FishbowlActivity extends AppCompatActivity
         settingsUi.setAutoStart(on);
         getFishbowlPrefs().edit().putBoolean("auto_start_app", on).putBoolean("auto_start", on).apply();
         if (on) triggerAutoStartOnAppLaunchIfEnabled();
+    }
+
+    @Override
+    public void setStartOnBoot(boolean on) {
+        BootReceiver.setOn(this, on);
+        settingsUi.setStartOnBoot(on);
     }
 
     @Override

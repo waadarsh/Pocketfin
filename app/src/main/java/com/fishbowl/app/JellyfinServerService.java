@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
@@ -54,19 +55,6 @@ public class JellyfinServerService extends Service implements JellyfinController
     private PowerManager.WakeLock wakeLock;
     private android.net.wifi.WifiManager.MulticastLock multicastLock;
     private final android.os.Handler lockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private static final long DISCOVERY_WINDOW_MS = 60_000L; // 60 seconds SSDP/mDNS discovery window
-    private final Runnable multicastReleaseRunnable = () -> {
-        synchronized (JellyfinServerService.this) {
-            if (multicastLock != null && multicastLock.isHeld()) {
-                try {
-                    multicastLock.release();
-                    Log.i(TAG, "Wi-Fi MulticastLock released after discovery window (battery optimization)");
-                } catch (Exception e) {
-                    Log.w(TAG, "Failed to release MulticastLock: " + e.getMessage());
-                }
-            }
-        }
-    };
     private static final long HEALTH_CHECK_MS = 60_000L;
     private HealthAlerts healthAlerts;
     private PowerRules powerRules;
@@ -85,7 +73,12 @@ public class JellyfinServerService extends Service implements JellyfinController
     private static final String KEY_STACK_ACTIVE = "stack_active";
 
     private boolean isStackActivePref() {
-        return getSharedPreferences(PREF_NAME, MODE_PRIVATE).getBoolean(KEY_STACK_ACTIVE, false);
+        return wasActive(this);
+    }
+
+    /** Whether the server was last started and not stopped by the owner. */
+    static boolean wasActive(Context context) {
+        return context.getSharedPreferences(PREF_NAME, MODE_PRIVATE).getBoolean(KEY_STACK_ACTIVE, false);
     }
 
     private void setStackActivePref(boolean active) {
@@ -163,9 +156,11 @@ public class JellyfinServerService extends Service implements JellyfinController
                 if ("jellyfin".equalsIgnoreCase(serviceId)) {
                     if (controller.getState() == JellyfinController.State.RUNNING) {
                         Log.i(TAG, "Stopping Jellyfin via service toggle");
+                        setStackActivePref(false);
                         controller.stop();
                     } else {
                         Log.i(TAG, "Starting Jellyfin via service toggle");
+                        setStackActivePref(true);
                         hasStarted = true;
                         acquireLocks();
                         promoteToForeground(buildNotification("Jellyfin Server", "Starting...", false));
@@ -404,37 +399,28 @@ public class JellyfinServerService extends Service implements JellyfinController
             Log.i(TAG, "CPU WakeLock acquired for Fishbowl media stack & background supervision");
         }
 
-        acquireDiscoveryMulticastLock(DISCOVERY_WINDOW_MS);
+        acquireMulticastLock();
     }
 
-    public synchronized void acquireDiscoveryMulticastLock(long durationMs) {
-        if (multicastLock == null) {
-            try {
+    /** Held with the server, so that it keeps hearing players that look for it on the network. */
+    private synchronized void acquireMulticastLock() {
+        try {
+            if (multicastLock == null) {
                 android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-                if (wm != null) {
-                    multicastLock = wm.createMulticastLock("Fishbowl:SmartTvMulticastLock");
-                    multicastLock.setReferenceCounted(false);
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Could not initialize Wi-Fi MulticastLock: " + e.getMessage());
+                if (wm == null) return;
+                multicastLock = wm.createMulticastLock("Pocketfin:Discovery");
+                multicastLock.setReferenceCounted(false);
             }
-        }
-        if (multicastLock != null) {
-            try {
-                if (!multicastLock.isHeld()) {
-                    multicastLock.acquire();
-                    Log.i(TAG, "Wi-Fi MulticastLock acquired for " + (durationMs / 1000) + "s discovery window");
-                }
-                lockHandler.removeCallbacks(multicastReleaseRunnable);
-                lockHandler.postDelayed(multicastReleaseRunnable, durationMs);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to acquire MulticastLock: " + e.getMessage());
+            if (!multicastLock.isHeld()) {
+                multicastLock.acquire();
+                Log.i(TAG, "Wi-Fi MulticastLock acquired");
             }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to acquire MulticastLock: " + e.getMessage());
         }
     }
 
     private synchronized void releaseLocks() {
-        lockHandler.removeCallbacks(multicastReleaseRunnable);
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
             Log.i(TAG, "CPU WakeLock released");

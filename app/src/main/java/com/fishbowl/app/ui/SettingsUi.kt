@@ -45,6 +45,7 @@ class SettingsUi {
     var page by mutableStateOf<SettingsPage?>(null)
 
     var autoStart by mutableStateOf(false)
+    var startOnBoot by mutableStateOf(false)
     var webTheme by mutableStateOf(true)
 
     var storageTitle by mutableStateOf("Pocketfin storage")
@@ -97,6 +98,7 @@ class SettingsUi {
 
 interface SettingsActions {
     fun setAutoStart(on: Boolean)
+    fun setStartOnBoot(on: Boolean)
     fun addQuickSettingsTile()
 
     fun openMediaStorage()
