@@ -1,5 +1,22 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -114,27 +131,7 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
             color = scheme.surfaceContainerHighest,
             shadowElevation = Dimens.barShadow,
         ) {
-            Row(
-                Modifier.height(Dimens.barHeight).padding(horizontal = Dimens.xs).animateContentSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEach { (tab, icon, label) ->
-                    val selected = ui.tab == tab
-                    Surface(
-                        selected = selected,
-                        onClick = { actions.selectTab(tab) },
-                        modifier = Modifier.semantics { role = Role.Tab },
-                        shape = CircleShape,
-                        color = if (selected) scheme.secondaryContainer else Color.Transparent,
-                        contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-                    ) {
-                        Row(Modifier.height(Dimens.barItem).padding(horizontal = Dimens.m), verticalAlignment = Alignment.CenterVertically) {
-                            if (selected) Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(Dimens.icon))
-                            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        }
-                    }
-                }
-            }
+            Tabs(items, ui.tab, actions::selectTab)
         }
         // Dimmed while the server is not ready; a tap then goes Home, where Start is
         val ready = ui.openVisible && ui.openReady
@@ -151,6 +148,70 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
                     if (ready) "Open Jellyfin" else "Jellyfin is not running",
                     Modifier.size(Dimens.statusGlyph),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The destinations, with one filled pill behind them that slides from the old tab to the chosen one.
+ * Compose takes the phone's "Remove animations" into account by itself.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Tabs(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val selectedIndex = items.indexOfFirst { it.first == tab }
+    // Where the pill is, counted in tabs; it stays put on a page that has no tab of its own
+    var lastIndex by remember { mutableIntStateOf(0) }
+    if (selectedIndex >= 0) lastIndex = selectedIndex
+    val position by animateFloatAsState(lastIndex.toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "pill")
+    val grow = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    // Each tab's left edge and width, as laid out this frame
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    Row(
+        modifier.height(Dimens.barHeight).padding(horizontal = Dimens.xs).drawBehind {
+            if (selectedIndex < 0) return@drawBehind
+            val from = position.toInt().coerceIn(0, items.size - 2)
+            val (startX, startWidth) = bounds[from] ?: return@drawBehind
+            val (endX, endWidth) = bounds[from + 1] ?: return@drawBehind
+            val part = position - from
+            val pill = Dimens.barItem.toPx()
+            drawRoundRect(
+                scheme.secondaryContainer,
+                topLeft = Offset(lerp(startX, endX, part), (size.height - pill) / 2),
+                size = Size(lerp(startWidth, endWidth, part), pill),
+                cornerRadius = CornerRadius(pill / 2),
+            )
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { index, (id, icon, label) ->
+            val selected = tab == id
+            val content by animateColorAsState(
+                if (selected) scheme.onSecondaryContainer else scheme.onSurface, label = "tabText",
+            )
+            Surface(
+                selected = selected,
+                onClick = { select(id) },
+                modifier = Modifier
+                    .onPlaced { bounds[index] = it.positionInParent().x to it.size.width.toFloat() }
+                    .semantics { role = Role.Tab },
+                shape = CircleShape,
+                color = Color.Transparent,
+                contentColor = content,
+            ) {
+                Row(Modifier.height(Dimens.barItem).padding(horizontal = Dimens.m), verticalAlignment = Alignment.CenterVertically) {
+                    AnimatedVisibility(
+                        selected,
+                        enter = expandHorizontally(grow) + fadeIn(fade),
+                        exit = shrinkHorizontally(grow) + fadeOut(fade),
+                    ) {
+                        Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(Dimens.icon))
+                    }
+                    Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                }
             }
         }
     }
