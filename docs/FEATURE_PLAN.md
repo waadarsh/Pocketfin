@@ -132,6 +132,9 @@ one Installed card on the setup screen.
 
 Status: released as 1.10.0. Partly tested on the S23; the restore stepper has not been run.
 
+1.10.1 (released): dialog fixes. Report a bug uses the app's own style, long choice lists wrap, and fields and
+Cancel buttons match the rest of the app.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
