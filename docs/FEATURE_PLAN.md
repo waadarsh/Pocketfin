@@ -87,13 +87,13 @@ out, but its folders are not yet added to a library for you.
 
 ### Phase 4 (1.8.0): reach and extras
 
-- **LAN discovery** (built, not released): hold a Wi-Fi multicast lock while the server runs.
+- **LAN discovery** (released in 1.8.0): hold a Wi-Fi multicast lock while the server runs.
 - **DLNA:** dropped. Jellyfin apps find the server without it.
 - **Animations:** Material 3 Expressive motion for tab switches, predictive back, pages, sheets and
   expanding cards and rows, respecting "Remove animations".
 - **Plugin starter pack:** Playback Reporting, Intro Skipper (third-party repository). Chapter images are
   part of Jellyfin, so need no plugin.
-- **Start on boot** (item 1 below, start-on-boot part; built and tested on the S23, not released).
+- **Start on boot** (item 1 below, start-on-boot part; released in 1.8.0, tested on the S23).
 
 ### Charts
 
@@ -113,7 +113,7 @@ The order the earlier items were first planned in. The phases above now set the 
 | Step | Feature | Size | Status |
 |---|---|---|---|
 | 0 | Make the app ours | small | Done, except moving data from Fishbowl |
-| 1 | Stay alive: start on boot, restart after a kill | medium | Start on boot tested on the S23, not released; no periodic restart check |
+| 1 | Stay alive: start on boot, restart after a kill | medium | Start on boot released in 1.8.0; no periodic restart check |
 | 2 | Battery optimisation prompt | small | Not built |
 | 3 | Charging and heat rules | medium | Not built |
 | 4 | USB and SD drives: add and rescan | large | Not built |
@@ -140,7 +140,7 @@ backup format keep their old names. The media folder is `PocketfinMedia`.
 
 ## 1. Stay alive
 
-**Status:** start on boot is built and tested on the S23 (the server started by itself after a restart), not released. The periodic restart check is not built.
+**Status:** start on boot is built and tested on the S23 (the server started by itself after a restart), released in 1.8.0. The periodic restart check is not built.
 
 **Now:** `JellyfinServerService.java` returns `START_STICKY` and restarts the server after Android
 kills it. `BootReceiver.java` starts it after a restart and first unlock when "Start when the phone
