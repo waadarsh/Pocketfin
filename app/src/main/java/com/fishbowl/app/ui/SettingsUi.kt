@@ -101,6 +101,7 @@ interface SettingsActions {
     fun setStartOnBoot(on: Boolean)
     fun addQuickSettingsTile()
 
+    fun openServerAdmin()
     fun openMediaStorage()
     fun clearCache()
     fun showDatabaseBreakdown()

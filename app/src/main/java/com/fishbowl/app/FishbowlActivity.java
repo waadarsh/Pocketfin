@@ -1054,8 +1054,23 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     @Override
+    public void openServerAdmin() {
+        startActivity(new Intent(this, ServerAdminActivity.class));
+    }
+
+    @Override
     public void openJellyfin() {
-        startActivity(new Intent(this, JellyfinWebActivity.class));
+        new Thread(() -> {
+            // A new server is set up here, so the web wizard is never needed
+            boolean setUp = true;
+            try {
+                setUp = ServerApi.setupDone(new ServerApi(null).get("/System/Info/Public"));
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // The web page shows what is wrong
+            }
+            Class<?> screen = setUp ? JellyfinWebActivity.class : ServerAdminActivity.class;
+            runOnUiThread(() -> startActivity(new Intent(this, screen)));
+        }).start();
     }
 
     @Override

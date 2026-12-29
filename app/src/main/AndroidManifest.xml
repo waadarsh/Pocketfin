@@ -75,6 +75,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name="com.fishbowl.app.ServerAdminActivity"
+            android:exported="false"
+            android:label="Your server"
+            android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+
+        <activity
             android:name="com.fishbowl.app.JellyfinStorageActivity"
             android:exported="false"
             android:label="Media Storage"

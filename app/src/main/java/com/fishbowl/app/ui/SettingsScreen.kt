@@ -108,7 +108,7 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
                     verticalArrangement = Arrangement.spacedBy(Dimens.s),
                 ) {
                     if (page == null) {
-                        Root(ui, ::open)
+                        Root(ui, actions, ::open)
                     } else {
                         PageTitle(page.title) { ui.page = null }
                         when (page) {
@@ -142,7 +142,7 @@ private val SettingsPage.sections: List<SettingsSection>
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ColumnScope.Root(ui: SettingsUi, open: (SettingsPage) -> Unit) {
+private fun ColumnScope.Root(ui: SettingsUi, actions: SettingsActions, open: (SettingsPage) -> Unit) {
     Text("Settings", Modifier.padding(vertical = Dimens.s), style = MaterialTheme.typography.headlineMediumEmphasized)
     val missing = ui.permissions?.let { state ->
         listOfNotNull(
@@ -168,6 +168,9 @@ private fun ColumnScope.Root(ui: SettingsUi, open: (SettingsPage) -> Unit) {
                 Button(onClick = { open(SettingsPage.KEEP) }) { Text("Fix") }
             }
         }
+    }
+    Group {
+        NavRow(Icons.Filled.Home, "Your server", "Dashboard, libraries and users", onClick = actions::openServerAdmin)
     }
     Group {
         PageRow(Icons.Filled.Settings, SettingsPage.GENERAL, "Start-up, look, Quick Settings tile", open)
