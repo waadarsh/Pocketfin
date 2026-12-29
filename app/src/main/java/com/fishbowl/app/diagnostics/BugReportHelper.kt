@@ -1,27 +1,18 @@
 package com.fishbowl.app.diagnostics
 
 import android.app.Activity
-import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
-import android.view.Gravity
-import android.view.View
-import android.view.Window
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.pm.PackageInfoCompat
+import com.fishbowl.app.ui.ButtonKind
+import com.fishbowl.app.ui.PocketfinDialog
+import com.fishbowl.app.ui.Tone
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -217,11 +208,8 @@ object BugReportHelper {
     }
 
     /**
-     * Initiates the bug reporting flow:
-     * 1. Detects runtime device specs.
-     * 2. Displays OLED confirmation dialog with detected technical specifications.
-     * 3. Explains URL log truncation limits and provides explicit copy and launch actions.
-     * 4. Does NOT overwrite system clipboard until user explicitly copies or confirms launch.
+     * Shows what was detected, then copies the report or opens a pre-filled GitHub issue.
+     * The clipboard is not touched until the user asks for one of those.
      */
     @JvmStatic
     fun openBugReportFlow(
@@ -232,270 +220,49 @@ object BugReportHelper {
         val info = collectDeviceInfo(activity)
         val fullReport = buildBugReportMarkdown(activity, null, logExcerpt)
         val targetUrl = buildGitHubIssueUrl(activity, customTitle, logExcerpt)
+        val isLongLog = !logExcerpt.isNullOrBlank() &&
+            (fullReport.length > 800 || targetUrl.length > MAX_SAFE_URL_LENGTH)
 
-        val dialog = Dialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val density = activity.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density + 0.5f).toInt()
-
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            val bg = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                setStroke(dp(1), Color.parseColor("#27272A"))
-                cornerRadius = dp(14).toFloat()
-            }
-            background = bg
-        }
-
-        val titleTv = TextView(activity).apply {
-            text = "REPORT A BUG"
-            textSize = 14f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
-        root.addView(titleTv)
-
-        val subTv = TextView(activity).apply {
-            text = "Automatic device diagnostic detection"
-            textSize = 10.5f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#A1A1AA"))
-            setPadding(0, dp(2), 0, 0)
-        }
-        root.addView(subTv)
-
-        val divider = View(activity).apply {
-            setBackgroundColor(Color.parseColor("#18181B"))
-            val lp = LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(10)
-            }
-            layoutParams = lp
-        }
-        root.addView(divider)
-
-        val scroll = ScrollView(activity).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-
-        val contentBox = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val noticeTv = TextView(activity).apply {
-            text = "Technical hardware and software specifications have been detected to assist debugging. No personal identifiers (IMEI, accounts, phone numbers, or credentials) are collected."
-            textSize = 11.5f
-            setTextColor(Color.parseColor("#D4D4D8"))
-            setLineSpacing(dp(2).toFloat(), 1.15f)
-        }
-        contentBox.addView(noticeTv)
-
-        val specsCard = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            val cardBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#090A0D"))
-                setStroke(dp(1), Color.parseColor("#1F242C"))
-                cornerRadius = dp(8).toFloat()
-            }
-            background = cardBg
-            val lp = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(8)
-            }
-            layoutParams = lp
-        }
-
-        val specsText = TextView(activity).apply {
-            text = buildString {
-                append("• Manufacturer: ").append(info.manufacturer).append("\n")
-                append("• Model: ").append(info.model).append("\n")
-                append("• Android: ").append(info.androidVersion).append(" (API ").append(info.apiLevel).append(")\n")
-                append("• Version: ").append(info.versionName).append(" (Code ").append(info.versionCode).append(")\n")
-                append("• Architecture: ").append(info.architecture)
-            }
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#38BDF8"))
-            setLineSpacing(dp(2).toFloat(), 1.15f)
-        }
-        specsCard.addView(specsText)
-        contentBox.addView(specsCard)
-
-        val isLongLog = !logExcerpt.isNullOrBlank() && (fullReport.length > 800 || targetUrl.length > MAX_SAFE_URL_LENGTH)
-        val footerTv = TextView(activity).apply {
-            text = if (isLongLog) {
-                "Note: Long diagnostic logs cannot fit inside the GitHub issue URL and must be pasted manually. Tap [COPY REPORT] or [OPEN GITHUB] to copy the complete report with logs to your clipboard."
+        val dialog = PocketfinDialog(activity)
+            .title("Report a bug")
+            .subtitle("These details help to find the problem. No accounts, passwords or phone identifiers are collected.")
+        dialog.specs(
+            arrayOf(
+                "Phone", "${info.manufacturer} ${info.model}",
+                "Android", "${info.androidVersion} (API ${info.apiLevel})",
+                "Pocketfin", "${info.versionName} (${info.versionCode})",
+                "Processor", info.architecture,
+            ),
+        )
+        dialog.text(
+            if (isLongLog) {
+                "The log is too long for the GitHub link. Opening GitHub copies the full report, so paste it there."
             } else {
-                "Review the detected parameters. Tap [COPY REPORT] to copy the diagnostic report, or tap [OPEN GITHUB] to pre-fill the issue in your browser."
-            }
-            textSize = 10.5f
-            setTextColor(if (isLongLog) Color.parseColor("#F59E0B") else Color.parseColor("#71717A"))
-            setPadding(0, dp(2), 0, dp(4))
-            setLineSpacing(dp(1).toFloat(), 1.15f)
-        }
-        contentBox.addView(footerTv)
-
-        scroll.addView(contentBox)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-
-        val btnRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            val lp = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(14)
-            }
-            layoutParams = lp
-        }
-
-        fun createPixelBtn(textStr: String, bgCol: Int, textCol: Int): Button {
-            return Button(activity).apply {
-                text = textStr
-                textSize = 10f
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                setTextColor(textCol)
-                val btnBg = GradientDrawable().apply {
-                    setColor(bgCol)
-                    cornerRadius = dp(8).toFloat()
-                }
-                background = btnBg
-                isAllCaps = true
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                "Open GitHub to start an issue with these details filled in, or copy the report."
+            },
+            if (isLongLog) Tone.WARNING else Tone.MUTED,
+        )
+        dialog.action("Copy report") { copyReportToClipboard(activity, fullReport) }
+        dialog.button("Cancel")
+        dialog.button("Open GitHub", ButtonKind.PRIMARY) {
+            // Copied too, so that a long log can be pasted into the issue
+            copyReportToClipboard(activity, fullReport)
+            try {
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (t: Throwable) {
+                showFallbackErrorDialog(activity, fullReport)
             }
         }
-
-        val btnCancel = createPixelBtn("CANCEL", Color.parseColor("#18191E"), Color.parseColor("#A1A1AA")).apply {
-            setOnClickListener { dialog.dismiss() }
-        }
-        btnRow.addView(btnCancel, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
-
-        val btnCopy = createPixelBtn("COPY REPORT", Color.parseColor("#27272A"), Color.WHITE).apply {
-            setOnClickListener {
-                copyReportToClipboard(activity, fullReport)
-            }
-        }
-        btnRow.addView(btnCopy, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
-
-        val btnOpen = createPixelBtn("OPEN GITHUB", Color.parseColor("#0EA5E9"), Color.WHITE).apply {
-            setOnClickListener {
-                dialog.dismiss()
-                // Copy full report to clipboard upon confirming report action so long logs can be pasted
-                copyReportToClipboard(activity, fullReport)
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    activity.startActivity(intent)
-                } catch (t: Throwable) {
-                    showFallbackErrorDialog(activity, fullReport)
-                }
-            }
-        }
-        btnRow.addView(btnOpen, LinearLayout.LayoutParams(-2, dp(36)))
-
-        root.addView(btnRow)
-        dialog.setContentView(root)
-
-        dialog.window?.let { win ->
-            win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            win.setDimAmount(0.85f)
-            val lp = WindowManager.LayoutParams().apply {
-                copyFrom(win.attributes)
-                width = (activity.resources.displayMetrics.widthPixels * 0.92).toInt()
-                height = WindowManager.LayoutParams.WRAP_CONTENT
-            }
-            win.attributes = lp
-        }
-
         dialog.show()
     }
 
     private fun showFallbackErrorDialog(activity: Activity, fullReport: String) {
-        val density = activity.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density + 0.5f).toInt()
-
-        val errDialog = Dialog(activity)
-        errDialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            val bg = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                setStroke(dp(1), Color.parseColor("#DC2626"))
-                cornerRadius = dp(14).toFloat()
-            }
-            background = bg
-        }
-
-        val titleTv = TextView(activity).apply {
-            text = "COULD NOT LAUNCH BROWSER"
-            textSize = 13.5f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#EF4444"))
-        }
-        root.addView(titleTv)
-
-        val msgTv = TextView(activity).apply {
-            text = "No compatible web browser was detected on this device. The complete formatted bug report with device diagnostics has been copied to your clipboard.\n\nYou can manually paste it on GitHub:\nhttps://github.com/waadarsh/Pocketfin/issues"
-            textSize = 11f
-            setTextColor(Color.parseColor("#D4D4D8"))
-            setPadding(0, dp(8), 0, dp(12))
-            setLineSpacing(dp(2).toFloat(), 1.15f)
-        }
-        root.addView(msgTv)
-
-        val btnRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-
-        val btnCopy = Button(activity).apply {
-            text = "COPY AGAIN"
-            textSize = 10f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#27272A"))
-                cornerRadius = dp(8).toFloat()
-            }
-            setOnClickListener {
-                copyReportToClipboard(activity, fullReport)
-            }
-        }
-        btnRow.addView(btnCopy, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
-
-        val btnDismiss = Button(activity).apply {
-            text = "DISMISS"
-            textSize = 10f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#18191E"))
-                cornerRadius = dp(8).toFloat()
-            }
-            setOnClickListener { errDialog.dismiss() }
-        }
-        btnRow.addView(btnDismiss, LinearLayout.LayoutParams(-2, dp(36)))
-
-        root.addView(btnRow)
-        errDialog.setContentView(root)
-
-        errDialog.window?.let { win ->
-            win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            win.setDimAmount(0.85f)
-            val lp = WindowManager.LayoutParams().apply {
-                copyFrom(win.attributes)
-                width = (activity.resources.displayMetrics.widthPixels * 0.90).toInt()
-                height = WindowManager.LayoutParams.WRAP_CONTENT
-            }
-            win.attributes = lp
-        }
-
-        errDialog.show()
+        val dialog = PocketfinDialog(activity).title("No web browser found")
+        dialog.text("The report is on your clipboard. Paste it into a new issue at $GITHUB_REPO_URL/issues")
+        dialog.action("Copy again") { copyReportToClipboard(activity, fullReport) }
+        dialog.button("Close")
+        dialog.show()
     }
 }

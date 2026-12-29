@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import com.termux.R
@@ -142,6 +143,8 @@ class ResultBlock {
 
 private class HeadingBlock(val text: String)
 
+private class SpecsBlock(val items: List<Pair<String, String>>)
+
 private class RowBlock(
     val title: String,
     val detail: String,
@@ -182,6 +185,11 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
     @JvmOverloads
     fun text(text: String, tone: Tone = Tone.MUTED, mono: Boolean = false): TextBlock =
         TextBlock(text, tone, mono).also { blocks.add(it) }
+
+    /** Names and values in turn, together on one card. */
+    fun specs(items: Array<String>) {
+        blocks.add(SpecsBlock(items.toList().chunked(2) { it[0] to it[1] }))
+    }
 
     fun heading(text: String) {
         blocks.add(HeadingBlock(text))
@@ -334,6 +342,29 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                         MaterialTheme.typography.bodyMedium
                     },
                 )
+            }
+            is SpecsBlock -> Surface(
+                modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                    block.items.forEach { (name, value) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.m)) {
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                value,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
             }
             is HeadingBlock -> Text(
                 block.text,
