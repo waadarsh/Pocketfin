@@ -130,7 +130,7 @@ Also: server log search, level colours, wrap and pause; a frosted glass bottom b
 slide and a predictive back preview; a larger bar in landscape; versions read from the installed runtime;
 one Installed card on the setup screen.
 
-Status: built, not released. Partly tested on the S23; the restore stepper has not been run.
+Status: released as 1.10.0. Partly tested on the S23; the restore stepper has not been run.
 
 ### Charts
 
