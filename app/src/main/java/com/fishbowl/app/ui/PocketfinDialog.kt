@@ -64,6 +64,13 @@ import androidx.core.view.WindowCompat
 import com.termux.R
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.HorizontalBarChart
+import io.github.waadarsh.expressivecharts.Stat
+import io.github.waadarsh.expressivecharts.StatGroup
+import io.github.waadarsh.expressivecharts.Status
+import io.github.waadarsh.expressivecharts.StatusRow
+import io.github.waadarsh.expressivecharts.Step
+import io.github.waadarsh.expressivecharts.Stepper
+import io.github.waadarsh.expressivecharts.StepperOrientation
 import kotlin.math.roundToInt
 
 /** The phone's own light or dark setting. The app forces night mode on the activity, so ask the system. */
@@ -107,6 +114,30 @@ class ButtonBlock(label: String, val kind: ButtonKind, val onClick: Runnable) {
 
 class SwitchBlock(val title: String, val detail: String, checked: Boolean, val onChange: (Boolean) -> Unit) {
     var checked by mutableStateOf(checked)
+}
+
+/** Named stages, of which [current] is being worked on. */
+class StepsBlock(val titles: List<String>) {
+    var current by mutableIntStateOf(0)
+}
+
+/** One test's outcome: a status line, its figures and, when it failed, what was said. Empty until run. */
+class ResultBlock {
+    var title by mutableStateOf("")
+        private set
+    internal var detail by mutableStateOf("")
+    internal var tone by mutableStateOf(Tone.MUTED)
+    internal var figures by mutableStateOf(emptyList<Pair<String, String>>())
+    internal var note by mutableStateOf("")
+
+    /** @param figures names and values in turn */
+    fun show(title: String, detail: String, tone: Tone, figures: Array<String>, note: String) {
+        this.title = title
+        this.detail = detail
+        this.tone = tone
+        this.figures = figures.toList().chunked(2) { it[0] to it[1] }
+        this.note = note
+    }
 }
 
 private class HeadingBlock(val text: String)
@@ -182,6 +213,10 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
     }
 
     fun progress(): ProgressBlock = ProgressBlock().also { blocks.add(it) }
+
+    fun result(): ResultBlock = ResultBlock().also { blocks.add(it) }
+
+    fun steps(titles: Array<String>): StepsBlock = StepsBlock(titles.toList()).also { blocks.add(it) }
 
     /** One horizontal bar for each part, to compare their sizes. */
     fun bars(labels: Array<String>, values: FloatArray, format: ValueText) {
@@ -387,6 +422,13 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 }
             }
             is ProgressBlock -> LinearWavyProgressIndicator(progress = { block.percent / 100f }, modifier.fillMaxWidth())
+            is ResultBlock -> Result(block, modifier)
+            is StepsBlock -> Stepper(
+                block.titles.map { Step(it) },
+                block.current,
+                modifier,
+                orientation = StepperOrientation.Vertical,
+            )
             is BarsBlock -> HorizontalBarChart(
                 series = listOf(ChartSeries("Size", block.values)),
                 categories = block.labels,
@@ -395,6 +437,39 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
             )
             LoadingBlock -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(Dimens.statusBadge))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Result(result: ResultBlock, modifier: Modifier = Modifier) {
+    if (result.title.isEmpty()) return
+    // Darker than the dialog, so the figure tiles on it show
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.m), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+            StatusRow(
+                result.title,
+                result.detail,
+                when (result.tone) {
+                    Tone.GOOD -> Status.Ok
+                    Tone.WARNING -> Status.Warn
+                    Tone.BAD -> Status.Error
+                    else -> Status.Off
+                },
+            )
+            if (result.figures.isNotEmpty()) {
+                StatGroup(result.figures.map { Stat(it.first, it.second) }, columns = result.figures.size)
+            }
+            if (result.note.isNotEmpty()) {
+                SelectionContainer {
+                    Text(result.note, style = MaterialTheme.typography.bodySmall, color = toneColor(Tone.MUTED))
+                }
             }
         }
     }

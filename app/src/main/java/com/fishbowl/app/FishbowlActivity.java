@@ -7,11 +7,12 @@ import com.fishbowl.app.ui.SetupUi;
 import com.fishbowl.app.ui.VitalCard;
 import com.fishbowl.app.ui.SetupActions;
 import com.fishbowl.app.ui.SetupViews;
-import com.fishbowl.app.ui.StepState;
 import com.fishbowl.app.ui.ButtonBlock;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.FieldBlock;
 import com.fishbowl.app.ui.PocketfinDialog;
+import com.fishbowl.app.ui.ResultBlock;
+import com.fishbowl.app.ui.StepsBlock;
 import com.fishbowl.app.ui.TextBlock;
 import com.fishbowl.app.ui.Tone;
 import com.fishbowl.app.ui.*;
@@ -862,26 +863,31 @@ public final class FishbowlActivity extends AppCompatActivity
 
     private View buildSetupOverlay() {
         String abiStr = Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "arm64-v8a";
-        setupUi.setPreflight("\u2022 Architecture: " + abiStr + " (64-bit)\n\u2022 Core Port 8096: Probing...");
-        new Thread(() -> {
-            boolean coreFree = false;
-            try (java.net.ServerSocket ss = new java.net.ServerSocket()) {
-                ss.setReuseAddress(true);
-                ss.bind(new java.net.InetSocketAddress("127.0.0.1", 8096));
-                coreFree = true;
-            } catch (Throwable t) {
-                coreFree = (controller != null && controller.isRunning());
-            }
-            final String coreStatus = coreFree ? "Available" : "Port Conflict (In Use)";
-            runOnUiThread(() -> {
-                setupUi.setPreflight("• Architecture: " + abiStr + " (64-bit)\n• Core Port 8096: " + coreStatus);
-            });
-        }).start();
+        checkSetupPort();
 
         refreshPermissionsUI();
         View view = SetupViews.setup(this, homeUi, setupUi, settingsUi, this);
         view.setVisibility(JellyfinBootstrapper.isInitialized(this) ? View.GONE : View.VISIBLE);
         return view;
+    }
+
+    /** Says on the setup screen whether the server's port is free, or in use and by whom. */
+    private void checkSetupPort() {
+        String abiStr = Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "arm64-v8a";
+        String head = "\u2022 Architecture: " + abiStr + " (64-bit)\n\u2022 Core Port 8096: ";
+        setupUi.setPreflight(head + "Probing...");
+        new Thread(() -> {
+            String status;
+            try (java.net.ServerSocket ss = new java.net.ServerSocket()) {
+                ss.setReuseAddress(true);
+                ss.bind(new java.net.InetSocketAddress("127.0.0.1", 8096));
+                status = "Available";
+            } catch (Throwable t) {
+                status = controller != null && controller.isRunning() ? "In use by your server" : "Port Conflict (In Use)";
+            }
+            final String shown = status;
+            runOnUiThread(() -> setupUi.setPreflight(head + shown));
+        }).start();
     }
 
     // -- Setup actions -------------------------------------------------------
@@ -950,6 +956,9 @@ public final class FishbowlActivity extends AppCompatActivity
         setupOverlayView.setVisibility(View.VISIBLE);
         setupOverlayView.bringToFront();
         refreshPermissionsUI();
+        checkSetupPort();
+        // Lines written while the screen is open show as they come
+        controller.addLogListener(this);
         renderSetupOverlayState();
     }
 
@@ -993,8 +1002,12 @@ public final class FishbowlActivity extends AppCompatActivity
         String msg = controller.getBootstrapProgressMessage();
         String lastErr = JellyfinBootstrapper.getLastError();
 
-        boolean hasFailed = isFailed || (lastErr != null && !lastErr.isEmpty() && !isInitializing && !isStarting);
+        boolean noError = lastErr == null || lastErr.isEmpty();
+        // A server that fails to start later is Home's to report; the runtime is still installed
+        boolean installed = initialized && !isInitializing && noError;
+        boolean hasFailed = !installed && (isFailed || (!noError && !isInitializing && !isStarting));
 
+        setupUi.setInstalled(installed);
         setupUi.setFailed(hasFailed);
         if (hasFailed) {
             // Setup failed state
@@ -1010,19 +1023,10 @@ public final class FishbowlActivity extends AppCompatActivity
             setupUi.setDetailTone(initialized ? Tone.GOOD : Tone.MUTED);
             setupUi.setDismissVisible(initialized || isSetupOverlayManuallyOpened);
 
-            // Update stage rows
-            updateSetupStageItem(0, pct >= 35 || initialized, pct > 0 && pct < 35);
-            updateSetupStageItem(1, pct >= 65 || initialized, pct >= 35 && pct < 65);
-            updateSetupStageItem(2, pct >= 88 || initialized, pct >= 65 && pct < 88);
-            updateSetupStageItem(3, pct >= 95 || initialized, pct >= 88 && pct < 95);
-            updateSetupStageItem(4, initialized || pct == 100, pct >= 95 && !initialized);
+            setupUi.setStep(JellyfinBootstrapper.setupStep(pct, initialized));
         }
 
         updateSetupLogSummary();
-    }
-
-    private void updateSetupStageItem(int step, boolean completed, boolean active) {
-        setupUi.setStep(step, completed ? StepState.DONE : active ? StepState.ACTIVE : StepState.PENDING);
     }
 
     // -- Tab 0: Home (Dashboard & Server Controls) ------------------------------
@@ -3060,11 +3064,16 @@ public final class FishbowlActivity extends AppCompatActivity
     private void confirmAndRestoreFromFile(File file) {
         showConfirmRestoreDialog(file.getName(), () -> {
             PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
-            progressDialog.loading();
+            StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
             TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
             progressDialog.show();
 
             BackupRestoreManager.restoreBackup(this, file, new BackupRestoreManager.RestoreCallback() {
+                @Override
+                public void onStep(int step) {
+                    steps.setCurrent(step);
+                }
+
                 @Override
                 public void onProgress(String message) {
                     progressText.setText(message);
@@ -3088,11 +3097,16 @@ public final class FishbowlActivity extends AppCompatActivity
     private void confirmAndRestoreFromUri(Uri uri) {
         showConfirmRestoreDialog("Selected File Archive", () -> {
             PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
-            progressDialog.loading();
+            StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
             TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
             progressDialog.show();
 
             BackupRestoreManager.restoreBackup(this, uri, new BackupRestoreManager.RestoreCallback() {
+                @Override
+                public void onStep(int step) {
+                    steps.setCurrent(step);
+                }
+
                 @Override
                 public void onProgress(String message) {
                     progressText.setText(message);
@@ -3190,50 +3204,39 @@ public final class FishbowlActivity extends AppCompatActivity
 
     private void showTranscodingBenchmarksDialog() {
         PocketfinDialog d = new PocketfinDialog(this).title("Transcoding and codec diagnostics");
-        ButtonBlock[] software = new ButtonBlock[1], hardware = new ButtonBlock[1],
-                audio = new ButtonBlock[1], subtitles = new ButtonBlock[1];
-        TextBlock[] result = new TextBlock[1];
-        software[0] = d.action("Benchmark software (NEON)", ButtonKind.PRIMARY, () -> runBenchmark(
-                software[0], "Benchmarking...", result[0], () -> TranscodingDiagnostics.runTestTranscode(this, false),
-                tr -> "Software Benchmark: " + (tr.success ? "SUCCESS" : "FAILED") +
-                        " | " + tr.speed + " (" + tr.fps + " fps) | " + tr.inputCodec + " -> " + tr.outputCodec +
-                        " (" + tr.durationMs + " ms)" + (tr.success ? "" : "\n" + tr.error),
-                Tone.BAD));
-        hardware[0] = d.action("Probe hardware MediaCodec", () -> runBenchmark(
-                hardware[0], "Probing...", result[0], () -> TranscodingDiagnostics.runTestTranscode(this, true),
-                tr -> "Hardware Probe: " + (tr.success ? "SUCCESS" : "FAILED") +
-                        "\n" + (tr.details != null && !tr.details.isEmpty() ? tr.details : tr.error),
-                Tone.WARNING));
-        audio[0] = d.action("Benchmark audio (AC3 to AAC)", () -> runBenchmark(
-                audio[0], "Benchmarking...", result[0], () -> TranscodingDiagnostics.runAudioBenchmark(this),
-                tr -> "Audio Benchmark: " + (tr.success ? "SUCCESS" : "FAILED") +
-                        " | " + tr.speed + " | AC3 5.1 -> AAC 2.0 (" + tr.durationMs + " ms)"
-                        + (tr.success ? "" : "\n" + tr.error),
-                Tone.BAD));
-        subtitles[0] = d.action("Check subtitle engine", () -> runBenchmark(
-                subtitles[0], "Checking...", result[0], () -> TranscodingDiagnostics.runSubtitleCheck(this),
-                tr -> tr.details, Tone.WARNING));
+        d.text("Tap a test. Each result stays under its button.");
+        benchmark(d, "Benchmark software (NEON)", ButtonKind.PRIMARY, "Software benchmark", "Benchmarking...",
+                () -> TranscodingDiagnostics.runTestTranscode(this, false), Tone.BAD);
+        benchmark(d, "Probe hardware MediaCodec", ButtonKind.TONAL, "Hardware probe", "Probing...",
+                () -> TranscodingDiagnostics.runTestTranscode(this, true), Tone.WARNING);
+        benchmark(d, "Benchmark audio (AC3 to AAC)", ButtonKind.TONAL, "Audio benchmark", "Benchmarking...",
+                () -> TranscodingDiagnostics.runAudioBenchmark(this), Tone.BAD);
+        benchmark(d, "Check subtitle engine", ButtonKind.TONAL, "Subtitle engine", "Checking...",
+                () -> TranscodingDiagnostics.runSubtitleCheck(this), Tone.WARNING);
         d.action("Audit all codecs and subtitles", this::showCodecAuditDialog);
-        result[0] = d.text("Tap a benchmark to test hardware and software transcoding.");
         d.button("Close").show();
     }
 
-    private void runBenchmark(ButtonBlock button, String busy, TextBlock result,
-            java.util.function.Supplier<TranscodingDiagnostics.TranscodeTestResult> test,
-            java.util.function.Function<TranscodingDiagnostics.TranscodeTestResult, String> describe,
-            Tone failureTone) {
-        String label = button.getLabel();
-        button.setEnabled(false);
-        button.setLabel(busy);
-        new Thread(() -> {
-            TranscodingDiagnostics.TranscodeTestResult tr = test.get();
-            runOnUiThread(() -> {
-                button.setEnabled(true);
-                button.setLabel(label);
-                result.setText(describe.apply(tr));
-                result.setTone(tr.success ? Tone.GOOD : failureTone);
-            });
-        }).start();
+    /** A button that runs one test, with the place its result is shown in under it. */
+    private void benchmark(PocketfinDialog d, String label, ButtonKind kind, String name, String busy,
+            java.util.function.Supplier<TranscodingDiagnostics.TranscodeTestResult> test, Tone failureTone) {
+        ButtonBlock[] button = new ButtonBlock[1];
+        ResultBlock[] result = new ResultBlock[1];
+        button[0] = d.action(label, kind, () -> {
+            button[0].setEnabled(false);
+            button[0].setLabel(busy);
+            new Thread(() -> {
+                TranscodingDiagnostics.TranscodeTestResult tr = test.get();
+                runOnUiThread(() -> {
+                    button[0].setEnabled(true);
+                    button[0].setLabel(label);
+                    BenchmarkSummary shown = BenchmarkSummary.of(tr);
+                    result[0].show(name, shown.detail, tr.success ? Tone.GOOD : failureTone,
+                            shown.figures, shown.note);
+                });
+            }).start();
+        });
+        result[0] = d.result();
     }
 
 
@@ -3522,7 +3525,10 @@ public final class FishbowlActivity extends AppCompatActivity
         PocketfinDialog d = new PocketfinDialog(this)
                 .title("Codec audit report")
                 .subtitle("Hardware MediaCodec and software support");
-        d.text(report, Tone.NORMAL, true);
+        for (BenchmarkSummary.Entry entry : BenchmarkSummary.audit(report)) {
+            if (entry.heading) d.heading(entry.title);
+            else d.row(entry.title, entry.detail);
+        }
         d.button("Close");
         d.button("Copy report", ButtonKind.PRIMARY, () -> {
             ClipboardManager cb = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -3742,16 +3748,14 @@ public final class FishbowlActivity extends AppCompatActivity
         }
 
         setupUi.setFailed(false);
+        setupUi.setInstalled(percent >= 100 && JellyfinBootstrapper.isInitialized(this));
         setupUi.setPercent(percent);
         setupUi.setDetail(message);
         setupUi.setDetailTone(Tone.MUTED);
         setupUi.setLog(message);
 
-        updateSetupStageItem(0, percent >= 35, percent > 0 && percent < 35);
-        updateSetupStageItem(1, percent >= 65, percent >= 35 && percent < 65);
-        updateSetupStageItem(2, percent >= 88, percent >= 65 && percent < 88);
-        updateSetupStageItem(3, percent >= 95, percent >= 88 && percent < 95);
-        updateSetupStageItem(4, percent >= 100, percent >= 95 && percent < 100);
+        // A failure is reported as 0%; the stage it happened in stays shown
+        if (percent > 0 || JellyfinBootstrapper.getLastError() == null) setupUi.setStep(JellyfinBootstrapper.setupStep(percent, false));
 
         if (percent >= 100) {
             setupOverlayView.postDelayed(() -> {

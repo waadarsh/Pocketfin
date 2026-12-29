@@ -1,5 +1,8 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PlayArrow
@@ -13,7 +16,7 @@ import android.os.Build
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +52,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -576,14 +579,13 @@ private fun Updates(ui: SettingsUi, actions: SettingsActions) {
 @Composable
 private fun Advanced(ui: SettingsUi, actions: SettingsActions) {
     Heading("Memory profile")
-    SectionCard {
-        Secondary("Limits how much memory Jellyfin uses. Applies the next time the server starts.")
-        MemoryChoice("auto", "Auto", "Limits only phones with less than 4 GB", ui, actions)
-        MemoryChoice("ultra_low", "Ultra-low", "For phones with 1 to 2 GB", ui, actions)
-        MemoryChoice("low", "Low", "For phones with 3 GB", ui, actions)
-        MemoryChoice("balanced", "Balanced", "No limits", ui, actions)
-        Secondary("A limit that is too tight can stop Jellyfin while it scans a large library.")
+    Secondary("Limits how much memory Jellyfin uses. Applies the next time the server starts.")
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        MEMORY_PROFILES.forEachIndexed { index, (key, title, detail) ->
+            MemoryChoice(index, key, title, detail, ui, actions)
+        }
     }
+    Secondary("A limit that is too tight can stop Jellyfin while it scans a large library.")
     Heading("Checks")
     Group {
         NavRow(null, "Run diagnostics", "Server port, processor compatibility and free space", actions::runDiagnostics)
@@ -619,8 +621,18 @@ private fun Advanced(ui: SettingsUi, actions: SettingsActions) {
     }
 }
 
+private val MEMORY_PROFILES = listOf(
+    Triple("auto", "Auto", "Limits only phones with less than 4 GB"),
+    Triple("ultra_low", "Ultra-low", "For phones with 1 to 2 GB"),
+    Triple("low", "Low", "For phones with 3 GB"),
+    Triple("balanced", "Balanced", "No limits"),
+)
+
+/** One of a segmented list: the chosen one changes colour and shape, and carries a tick. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MemoryChoice(
+    index: Int,
     key: String,
     title: String,
     detail: String,
@@ -629,11 +641,18 @@ private fun MemoryChoice(
     modifier: Modifier = Modifier,
 ) {
     val selected = ui.memoryProfile == key
-    ListItem(
-        headlineContent = { Text(title) },
+    SegmentedListItem(
+        selected = selected,
+        onClick = { actions.setMemoryProfile(key) },
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = MEMORY_PROFILES.size),
+        modifier = modifier.fillMaxWidth().semantics { role = Role.RadioButton },
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         supportingContent = { Text(detail) },
-        leadingContent = { RadioButton(selected, onClick = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = modifier.selectable(selected, role = Role.RadioButton) { actions.setMemoryProfile(key) },
-    )
+        trailingContent = {
+            // Kept in place when not chosen, so the text does not move
+            Box(Modifier.size(Dimens.icon)) {
+                if (selected) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(Dimens.icon))
+            }
+        },
+    ) { Text(title) }
 }

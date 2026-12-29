@@ -521,6 +521,16 @@ public class JellyfinBootstrapper {
         return out.toByteArray();
     }
 
+    /**
+     * Which of the setup screen's three stages a reported percentage belongs to: preparing (below
+     * 10), extracting (below 90) or permissions and libraries. 3 once everything is in place.
+     */
+    static int setupStep(int percent, boolean initialized) {
+        if (initialized || percent >= 100) return 3;
+        if (percent >= 90) return 2;
+        return percent >= 10 ? 1 : 0;
+    }
+
     public static boolean initializeIfNeeded(Context context) {
         return initializeIfNeeded(context, null);
     }

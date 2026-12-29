@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
+import io.github.waadarsh.expressivecharts.Step
+import io.github.waadarsh.expressivecharts.Stepper
+import io.github.waadarsh.expressivecharts.StepperOrientation
 
 object SetupViews {
     @JvmStatic
@@ -44,12 +47,11 @@ object SetupViews {
         }
 }
 
+/** The stages the bootstrapper itself reports, in order. */
 private val STEPS = listOf(
-    "Recombining split package archives",
-    "Extracting Pocketfin and Jellyfin 12.4.0 (ARM64)",
-    "Unpacking Microsoft .NET 10 and FFmpeg 7.1.4",
-    "Setting permissions and system libraries",
-    "Checking server files are ready",
+    Step("Preparing the runtime"),
+    Step("Extracting Jellyfin 12.4.0, .NET and FFmpeg", "Unpacked from inside the app"),
+    Step("Setting permissions and system libraries"),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -84,24 +86,19 @@ private fun SetupScreen(ui: SetupUi, permissions: Permissions?, actions: SetupAc
                     Text(ui.preflight, style = MaterialTheme.typography.bodyMedium)
                 }
                 PermissionCard(permissions, actions)
-                SectionCard {
-                    Text("Live log", style = MaterialTheme.typography.titleMediumEmphasized)
+                if (ui.log.isNotEmpty()) LogCard(ui.log)
+                if (!ui.installed && !ui.failed) {
                     Text(
-                        ui.log,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        "Keep Pocketfin open while the runtime unpacks. This only happens once.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                 }
-                Text(
-                    "Keep Pocketfin open while the runtime unpacks. This only happens once.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
                 val wide = Modifier.fillMaxWidth().heightIn(min = Dimens.button)
-                if (ui.dismissVisible) Button(actions::dismissSetup, wide) { Text("Continue to Pocketfin") }
+                if (ui.dismissVisible) {
+                    Button(actions::dismissSetup, wide) { Text(if (ui.installed) "Close" else "Continue to Pocketfin") }
+                }
                 if (ui.failed) {
                     Button(actions::retryFailedSetup, wide) { Text("Retry setup") }
                     OutlinedButton(actions::reinstallRuntime, wide) { Text("Clean reinstall") }
@@ -115,29 +112,35 @@ private fun SetupScreen(ui: SetupUi, permissions: Permissions?, actions: SetupAc
 @Composable
 private fun Progress(ui: SetupUi, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Installing", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(
-                if (ui.failed) "Failed" else "${ui.percent}%",
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = toneColor(if (ui.failed) Tone.BAD else Tone.ACCENT),
-            )
-        }
-        LinearWavyProgressIndicator(progress = { ui.percent / 100f }, Modifier.fillMaxWidth())
-        STEPS.forEachIndexed { index, label ->
-            val state = ui.steps[index]
-            val mark = when (state) {
-                StepState.DONE -> "✓"
-                StepState.ACTIVE -> "●"
-                StepState.PENDING -> "○"
+        if (ui.installed) {
+            Text("Installed", style = MaterialTheme.typography.titleMediumEmphasized)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Installing", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    if (ui.failed) "Failed" else "${ui.percent}%",
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = toneColor(if (ui.failed) Tone.BAD else Tone.ACCENT),
+                )
             }
-            val tone = when (state) {
-                StepState.DONE -> Tone.GOOD
-                StepState.ACTIVE -> Tone.WARNING
-                StepState.PENDING -> Tone.MUTED
-            }
-            Text("$mark  ${index + 1}. $label", color = toneColor(tone), style = MaterialTheme.typography.bodyMedium)
+            LinearWavyProgressIndicator(progress = { ui.percent / 100f }, Modifier.fillMaxWidth())
         }
+        Stepper(STEPS, ui.step, orientation = StepperOrientation.Vertical)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LogCard(log: String, modifier: Modifier = Modifier) {
+    SectionCard(modifier) {
+        Text("Log", style = MaterialTheme.typography.titleMediumEmphasized)
+        Text(
+            log,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

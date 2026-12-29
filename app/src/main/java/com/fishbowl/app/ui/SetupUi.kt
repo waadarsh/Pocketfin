@@ -2,11 +2,8 @@ package com.fishbowl.app.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-
-enum class StepState { PENDING, ACTIVE, DONE }
 
 /** What the setup screen shows. Permissions come from [SettingsUi]. */
 class SetupUi {
@@ -14,14 +11,14 @@ class SetupUi {
     var detailTone by mutableStateOf(Tone.MUTED)
     var percent by mutableIntStateOf(0)
     var failed by mutableStateOf(false)
-    val steps = mutableStateListOf(StepState.PENDING, StepState.PENDING, StepState.PENDING, StepState.PENDING, StepState.PENDING)
+    /** The stage being worked on, from 0; past the last one when all are done. */
+    var step by mutableIntStateOf(0)
     var preflight by mutableStateOf("")
-    var log by mutableStateOf("Initializing unpacker engine...")
+    /** The last lines of the real log; empty until there are any. */
+    var log by mutableStateOf("")
+    /** The runtime is in place, so there is no progress to show. */
+    var installed by mutableStateOf(false)
     var dismissVisible by mutableStateOf(false)
-
-    fun setStep(index: Int, state: StepState) {
-        steps[index] = state
-    }
 }
 
 interface SetupActions {

@@ -84,7 +84,18 @@ public final class BackupRestoreManager {
         void onError(String error);
     }
 
+    /** The stages of a restore, in the order they happen. */
+    static final String[] RESTORE_STEPS = {
+            "Check the backup",
+            "Stop the server",
+            "Keep a copy of what is there now",
+            "Restore settings",
+            "Restore server data and libraries",
+    };
+
     public interface RestoreCallback {
+        /** The stage of {@link #RESTORE_STEPS} now being worked on. */
+        default void onStep(int step) {}
         void onProgress(String message);
         void onSuccess(int restoredPrefsCount, int restoredConfigsCount);
         void onError(String error);
@@ -620,6 +631,7 @@ public final class BackupRestoreManager {
                 validateManifestIntegrity(stagingDir);
 
                 // 3. Quiesce services before touching live data
+                postStep(callback, 1);
                 postProgress(callback, "Quiescing active services...");
                 JellyfinController jc = JellyfinController.getInstance();
                 if (jc != null && !jc.stopAndWaitForExit()) {
@@ -627,6 +639,7 @@ public final class BackupRestoreManager {
                 }
 
                 // 4. Create Pre-Restore Snapshot for automatic rollback on error
+                postStep(callback, 2);
                 postProgress(callback, "Creating pre-restore recovery snapshot...");
                 if (!snapshotDir.exists()) snapshotDir.mkdirs();
                 File livePrefs = new File(context.getApplicationInfo().dataDir, "shared_prefs");
@@ -649,6 +662,7 @@ public final class BackupRestoreManager {
                 snapshotCreated = true;
 
                 // 5. Restore SharedPreferences
+                postStep(callback, 3);
                 postProgress(callback, "Restoring preferences...");
                 int prefsCount = 0;
                 File stagingPrefs = new File(stagingDir, "shared_prefs");
@@ -676,6 +690,7 @@ public final class BackupRestoreManager {
                 }
 
                 // 6b. Restore Jellyfin User Database & Data
+                postStep(callback, 4);
                 File stagingJfData = new File(stagingDir, "jellyfin_data");
                 if (stagingJfData.exists() && stagingJfData.isDirectory()) {
                     postProgress(callback, "Restoring Jellyfin user database...");
@@ -782,6 +797,10 @@ public final class BackupRestoreManager {
 
     private static void postProgress(BackupCallback callback, String msg) {
         if (callback != null) postOnMainThread(() -> callback.onProgress(msg));
+    }
+
+    private static void postStep(RestoreCallback callback, int step) {
+        postOnMainThread(() -> callback.onStep(step));
     }
 
     private static void postProgress(RestoreCallback callback, String msg) {
