@@ -126,6 +126,10 @@ Home; a stepper for setup and restore, showing only stages the app really report
 screen on an installed phone, the layout of benchmark and codec audit results, and the memory profile
 choice (now a Material 3 Expressive segmented list).
 
+Also: server log search, level colours, wrap and pause; a frosted glass bottom bar with a switch; tabs that
+slide and a predictive back preview; a larger bar in landscape; versions read from the installed runtime;
+one Installed card on the setup screen.
+
 Status: built, not released. Partly tested on the S23; the restore stepper has not been run.
 
 ### Charts
