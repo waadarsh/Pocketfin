@@ -125,6 +125,21 @@ private fun Title(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** A row with something under it, both on the row's own background. */
+@Composable
+private fun RowCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraSmall,
+    ) {
+        Column(content = content)
+    }
+}
+
+/** Where what stands under a row sits: in line with its text, clear of the card's corners. */
+private fun barModifier() = Modifier.fillMaxWidth().padding(start = Dimens.m, end = Dimens.m, bottom = Dimens.m)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
@@ -132,12 +147,12 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
     Group(Modifier.animateContentSize()) {
         if (ui.playing.isEmpty()) SettingRow("Nothing is playing", null)
         ui.playing.forEach { now ->
-            Column {
+            RowCard {
                 SettingRow(
                     now.title,
                     "${now.who}\n${now.method}" + if (now.reasons.isEmpty()) "" else ": ${now.reasons}",
                 )
-                LinearWavyProgressIndicator(progress = { now.progress }, Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(progress = { now.progress }, barModifier())
             }
         }
     }
@@ -168,9 +183,9 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
         Title("Drives under your folders")
         Group {
             ui.disks.forEach { disk ->
-                Column {
+                RowCard {
                     SettingRow(disk.title, disk.detail)
-                    disk.fraction?.let { UsageBar(it) }
+                    disk.fraction?.let { UsageBar(it, barModifier()) }
                 }
             }
         }
@@ -200,7 +215,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Job(job: JobRow, actions: AdminActions, modifier: Modifier = Modifier) {
-    Column(modifier) {
+    RowCard(modifier) {
         SettingRow(
             job.name,
             if (job.running) "${(job.progress * 100).roundToInt()}%" else job.lastResult.ifEmpty { "Not run yet" },
@@ -210,7 +225,7 @@ private fun Job(job: JobRow, actions: AdminActions, modifier: Modifier = Modifie
                 }
             },
         )
-        if (job.running) LinearWavyProgressIndicator(progress = { job.progress }, Modifier.fillMaxWidth())
+        if (job.running) LinearWavyProgressIndicator(progress = { job.progress }, barModifier())
     }
 }
 
@@ -225,7 +240,7 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
         Title("${library.name} · ${library.type}")
         Group(Modifier.animateContentSize()) {
             library.folders.forEach { folder ->
-                Column {
+                RowCard {
                     SettingRow(
                         folder.path,
                         when {
@@ -238,7 +253,10 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
                         },
                     )
                     if (folder.missing) {
-                        FilledTonalButton(onClick = { actions.moveFolder(library.name, folder.path) }) {
+                        FilledTonalButton(
+                            onClick = { actions.moveFolder(library.name, folder.path) },
+                            modifier = barModifier(),
+                        ) {
                             Text("Choose where it is now")
                         }
                     }
