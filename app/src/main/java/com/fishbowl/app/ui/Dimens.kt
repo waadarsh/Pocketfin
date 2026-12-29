@@ -22,6 +22,8 @@ internal object Dimens {
     val icon = 20.dp
     val statusBadge = 56.dp
     val statusGlyph = 28.dp
+    val successBadge = 96.dp
+    val successGlyph = 48.dp
     val primaryButton = 72.dp
     val button = 56.dp
     val chart = 140.dp

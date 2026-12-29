@@ -16,16 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,13 +83,16 @@ private fun SetupScreen(ui: SetupUi, permissions: Permissions?, actions: SetupAc
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text("Pocketfin setup", style = MaterialTheme.typography.headlineMediumEmphasized)
-                Text(
-                    ui.detail,
-                    color = toneColor(ui.detailTone),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Progress(ui)
+                // Once installed, the card below says it
+                if (!ui.installed) {
+                    Text(
+                        ui.detail,
+                        color = toneColor(ui.detailTone),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (ui.installed) InstalledCard() else Progress(ui)
                 SectionCard {
                     Text("System and port check", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(ui.preflight, style = MaterialTheme.typography.bodyMedium)
@@ -118,20 +125,47 @@ private fun SetupScreen(ui: SetupUi, permissions: Permissions?, actions: SetupAc
 @Composable
 private fun Progress(ui: SetupUi, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
-        if (ui.installed) {
-            Text("Installed", style = MaterialTheme.typography.titleMediumEmphasized)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Installing", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
-                Text(
-                    if (ui.failed) "Failed" else "${ui.percent}%",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = toneColor(if (ui.failed) Tone.BAD else Tone.ACCENT),
-                )
-            }
-            LinearWavyProgressIndicator(progress = { ui.percent / 100f }, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Installing", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(
+                if (ui.failed) "Failed" else "${ui.percent}%",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = toneColor(if (ui.failed) Tone.BAD else Tone.ACCENT),
+            )
         }
+        LinearWavyProgressIndicator(progress = { ui.percent / 100f }, Modifier.fillMaxWidth())
         Stepper(steps(RuntimeVersions.current.jellyfin), ui.step, orientation = StepperOrientation.Vertical)
+    }
+}
+
+/** One finished thing: the stages only matter while they are running. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InstalledCard(modifier: Modifier = Modifier) {
+    SectionCard(modifier) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = Dimens.m),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Dimens.m),
+        ) {
+            Surface(
+                Modifier.size(Dimens.successBadge),
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(Dimens.successGlyph))
+                }
+            }
+            Text("Installed", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                "Jellyfin, .NET and FFmpeg are unpacked and ready.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
