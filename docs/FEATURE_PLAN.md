@@ -95,6 +95,22 @@ out, but its folders are not yet added to a library for you.
   part of Jellyfin, so need no plugin.
 - **Start on boot** (item 1 below, start-on-boot part; released in 1.8.0, tested on the S23).
 
+### Phase 5 (1.9.0): run the server from Pocketfin
+
+The admin jobs move into native screens that use the server's own API on the phone. The web stays for
+watching and for editing metadata and artwork.
+
+- **Libraries:** add, rename and remove libraries and folders with Android's folder picker, so no path is
+  typed; library options; folders that are not on the phone; USB drives.
+- **First-time setup:** the administrator account through the Startup API, without the web wizard.
+- **Dashboard:** what is playing and why it transcodes, scheduled tasks, activity, drives, item counts and
+  recently added, updated live over the server's socket.
+- **Users:** add, delete, set passwords, choose the libraries each one sees.
+
+The owner signs in once; Pocketfin keeps only the server's API key, encrypted with the phone's keystore.
+
+Status: built on 2026-12-29, not released. Not yet tried against a signed-in server.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
