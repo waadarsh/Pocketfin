@@ -97,11 +97,13 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
             ui.showUpdates = false
         }
     }
-    val back = backGesture(home.tab == 3 && ui.page != null) { ui.page = null }
+    // Only while this is the screen in front, with the setup overview not over it
+    val back = Back<SettingsPage?>(null) { ui.page = null }
+        .takeIf { home.tab == 3 && home.navVisible && ui.page != null }
 
     Surface(modifier.fillMaxSize()) {
         // Each page keeps its own scroll position, starting at the top
-        PageSwitch(ui.page, { if (it == null) 0 else 1 }, back) { page ->
+        PageSwitch(ui.page, { if (it == null) 0 else 1 }, back = back) { page ->
             Box(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))

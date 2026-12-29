@@ -49,10 +49,12 @@ object ImporterViews {
 @Composable
 private fun ImporterScreen(ui: ImporterUi, actions: ImporterActions, modifier: Modifier = Modifier) {
     // Elsewhere back leaves the screen, which Android does itself and can preview
-    val back = backGesture(ui.page == ImportPage.RESULTS || ui.page == ImportPage.REVIEW || ui.page == ImportPage.DONE) {
-        actions.back()
+    val before = when (ui.page) {
+        ImportPage.RESULTS, ImportPage.DONE -> ImportPage.SOURCE
+        ImportPage.REVIEW -> ImportPage.RESULTS
+        ImportPage.SOURCE, ImportPage.IMPORTING -> null
     }
-    PageSwitch(ui.page, { it.ordinal }, modifier.then(back)) { page ->
+    PageSwitch(ui.page, { it.ordinal }, modifier, before?.let { Back(it, actions::back) }) { page ->
         ScrollingScreen {
             when (page) {
                 ImportPage.SOURCE -> SourcePage(ui, actions)

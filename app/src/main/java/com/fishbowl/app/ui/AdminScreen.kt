@@ -88,13 +88,15 @@ object AdminViews {
 
 @Composable
 private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier = Modifier) {
-    val back = backGesture(ui.page != AdminPage.DASHBOARD) { actions.openPage(AdminPage.DASHBOARD) }
+    // From the dashboard, back leaves the screen, which Android does itself and can preview
+    val back = Back(AdminPage.DASHBOARD) { actions.openPage(AdminPage.DASHBOARD) }
+        .takeIf { ui.page != AdminPage.DASHBOARD }
     Surface(modifier.fillMaxSize()) {
         Box {
             if (ui.stage != AdminStage.READY) {
                 Page(actions) { Gate(ui.stage, actions) }
             } else {
-                PageSwitch(ui.page, { it.ordinal }, back) { page ->
+                PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true) { page ->
                     Page(actions) {
                         when (page) {
                             AdminPage.DASHBOARD -> Dashboard(ui, actions)

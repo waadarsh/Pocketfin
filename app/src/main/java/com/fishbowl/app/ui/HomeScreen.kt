@@ -237,9 +237,10 @@ internal fun BarClearance() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
-    val back = backGesture(ui.tab == 0 && ui.connectOpen) { ui.connectOpen = false }
+    // Only while this is the screen in front
+    val back = Back(false) { ui.connectOpen = false }.takeIf { ui.tab == 0 && ui.navVisible && ui.connectOpen }
     Surface(modifier.fillMaxSize()) {
-        PageSwitch(ui.connectOpen, { if (it) 1 else 0 }, back) { connect ->
+        PageSwitch(ui.connectOpen, { if (it) 1 else 0 }, back = back) { connect ->
             Box(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))

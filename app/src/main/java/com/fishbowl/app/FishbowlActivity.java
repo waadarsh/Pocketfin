@@ -1,7 +1,5 @@
 package com.fishbowl.app;
 
-import android.view.animation.PathInterpolator;
-import android.animation.ValueAnimator;
 import android.content.ActivityNotFoundException;
 import com.fishbowl.app.ui.SetupUi;
 import com.fishbowl.app.ui.VitalCard;
@@ -97,6 +95,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
+import com.fishbowl.app.ui.ViewMotion;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -628,60 +627,63 @@ public final class FishbowlActivity extends AppCompatActivity
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         @Override
         public void handleOnBackPressed() {
-            settleShownView(false);
-            handleBack();
+            if (!viewMotion.getHeld()) {
+                handleBack();
+            } else if (setupShowing) {
+                // The setup overview leaves first, then goes
+                viewMotion.commit(FishbowlActivity.this::handleBack);
+            } else {
+                int left = activeTab;
+                viewMotion.commit(() -> showTab(tabView(left), left));
+                animatedTab = 0; // the gesture does the moving
+                handleBack();
+            }
         }
 
         @Override
         public void handleOnBackProgressed(@NonNull BackEventCompat event) {
-            View shown = shownView();
-            if (shown == null || !ValueAnimator.areAnimatorsEnabled()) return;
-            float scale = 1f - 0.1f * event.getProgress();
-            shown.setScaleX(scale);
-            shown.setScaleY(scale);
+            int edge = event.getSwipeEdge() == BackEventCompat.EDGE_RIGHT ? -1 : 1;
+            if (setupShowing) {
+                // The tab underneath is already showing
+                if (isSetupOverlayManuallyOpened || JellyfinBootstrapper.isInitialized(FishbowlActivity.this)) {
+                    viewMotion.peek(setupOverlayView, null, event.getProgress(), edge);
+                }
+            } else if (activeTab != 0) {
+                viewMotion.peek(tabView(activeTab), cachedHomeView, event.getProgress(), edge);
+            }
         }
 
         @Override
         public void handleOnBackCancelled() {
-            settleShownView(true);
+            viewMotion.cancel();
         }
     };
 
-    private View shownView() {
-        if (setupOverlayView != null && setupOverlayView.getVisibility() == View.VISIBLE) return setupOverlayView;
-        if (activeTab == 2) return cachedActivityView;
-        if (activeTab == 3) return cachedSettingsView;
-        if (activeTab == 4) return cachedLogsView;
-        return cachedHomeView;
-    }
+    private final ViewMotion viewMotion = new ViewMotion();
 
-    /** Puts the page a back gesture shrank to full size again. */
-    private void settleShownView(boolean animate) {
-        View shown = shownView();
-        if (shown == null) return;
-        if (animate) {
-            shown.animate().scaleX(1f).scaleY(1f).setDuration(200).start();
-        } else {
-            shown.setScaleX(1f);
-            shown.setScaleY(1f);
-        }
+    private View tabView(int tab) {
+        if (tab == 2) return cachedActivityView;
+        if (tab == 3) return cachedSettingsView;
+        if (tab == 4) return cachedLogsView;
+        return cachedHomeView;
     }
 
     private int animatedTab = 0;
 
-    /** Fades and lifts in the tab just chosen. Android skips this when "Remove animations" is on. */
+    /** Slides to the tab just chosen, the way the pill goes. */
     private void animateTabIn() {
         if (animatedTab == activeTab) return;
+        View from = tabView(animatedTab);
+        View to = tabView(activeTab);
+        int way = activeTab > animatedTab ? 1 : -1;
         animatedTab = activeTab;
-        View shown = shownView();
-        if (shown == null) return;
-        shown.animate().cancel();
-        shown.setScaleX(1f);
-        shown.setScaleY(1f);
-        shown.setAlpha(0f);
-        shown.setTranslationY(32 * getResources().getDisplayMetrics().density);
-        shown.animate().alpha(1f).translationY(0f).setDuration(350)
-                .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start();
+        if (from != null && to != null) viewMotion.slide(from, to, way);
+    }
+
+    /** Shows the tab's view if it is the chosen one; one still on its way out is left to finish. */
+    private void showTab(View view, int tab) {
+        if (view == null || (activeTab != tab && viewMotion.moving(view))) return;
+        view.setVisibility(activeTab == tab ? View.VISIBLE : View.GONE);
     }
 
     private boolean setupShowing;
@@ -692,12 +694,7 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     private void handleBack() {
-        if (activeTab != 0) {
-            activeTab = 0;
-            updateBottomNavSelection();
-            renderActiveTab();
-            return;
-        }
+        // The setup overview lies over the tabs, so it closes first
         if (setupOverlayView != null && setupOverlayView.getVisibility() == View.VISIBLE) {
             if (isSetupOverlayManuallyOpened || JellyfinBootstrapper.isInitialized(this)) {
                 isSetupOverlayManuallyOpened = false;
@@ -709,6 +706,12 @@ public final class FishbowlActivity extends AppCompatActivity
             }
             Toast.makeText(this, "Setup in progress. Please keep Pocketfin open.", Toast.LENGTH_SHORT).show();
             moveTaskToBack(true);
+            return;
+        }
+        if (activeTab != 0) {
+            activeTab = 0;
+            updateBottomNavSelection();
+            renderActiveTab();
             return;
         }
         moveTaskToBack(true);
@@ -816,10 +819,10 @@ public final class FishbowlActivity extends AppCompatActivity
 
         setChromeVisibilityForSetup(setupOverlayView != null && setupOverlayView.getVisibility() == View.VISIBLE);
 
-        if (cachedHomeView != null) cachedHomeView.setVisibility(activeTab == 0 ? View.VISIBLE : View.GONE);
-        if (cachedActivityView != null) cachedActivityView.setVisibility(activeTab == 2 ? View.VISIBLE : View.GONE);
-        if (cachedSettingsView != null) cachedSettingsView.setVisibility(activeTab == 3 ? View.VISIBLE : View.GONE);
-        if (cachedLogsView != null) cachedLogsView.setVisibility(activeTab == 4 ? View.VISIBLE : View.GONE);
+        showTab(cachedHomeView, 0);
+        showTab(cachedActivityView, 2);
+        showTab(cachedSettingsView, 3);
+        showTab(cachedLogsView, 4);
         animateTabIn();
 
         if (activeTab == 0) {
@@ -1195,6 +1198,8 @@ public final class FishbowlActivity extends AppCompatActivity
         boolean light = !homeUi.getDark();
         bars.setAppearanceLightStatusBars(light);
         bars.setAppearanceLightNavigationBars(light);
+        // Shows around a screen that is sliding or held aside, so it is the screens' own colour
+        if (contentContainer != null) contentContainer.setBackgroundColor(Color.parseColor(light ? "#FCF8FF" : "#101526"));
     }
 
 
@@ -3668,11 +3673,6 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
 
-    private void refreshRuntimeStatusUI() {
-        boolean initialized = JellyfinBootstrapper.isInitialized(this);
-        String lastErr = JellyfinBootstrapper.getLastError();
-        JellyfinController.State state = controller != null ? controller.getState() : JellyfinController.State.UNINITIALIZED;
-
     private void showServerVersions() {
         List<ServerVersion> versions = new java.util.ArrayList<>();
         for (UpdateManager.ServiceVersionInfo svc : UpdateManager.getInstance(this).getUniversalServiceVersionMatrix()) {
@@ -3683,9 +3683,14 @@ public final class FishbowlActivity extends AppCompatActivity
         settingsUi.setVersions(versions);
     }
 
-        if (state == JellyfinController.State.INITIALIZING) {
+    private void refreshRuntimeStatusUI() {
         // Installing or reinstalling changes what there is to read
         RuntimeVersions.refresh(this::showServerVersions);
+        boolean initialized = JellyfinBootstrapper.isInitialized(this);
+        String lastErr = JellyfinBootstrapper.getLastError();
+        JellyfinController.State state = controller != null ? controller.getState() : JellyfinController.State.UNINITIALIZED;
+
+        if (state == JellyfinController.State.INITIALIZING) {
             String step = controller.getBootstrapProgressMessage();
             int percent = controller.getBootstrapProgressPercent();
             String now = step == null || step.isEmpty() ? "" : step + " (" + percent + "%)\n";
