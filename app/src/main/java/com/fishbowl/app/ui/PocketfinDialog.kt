@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import io.github.waadarsh.expressivecharts.DonutChart
+import kotlin.math.roundToInt
 import io.github.waadarsh.expressivecharts.PieEntry
 
 /** The phone's own light or dark setting. The app forces night mode on the activity, so ask the system. */
@@ -85,6 +87,10 @@ class FieldBlock(val label: String, initial: String) {
 
 class ChoiceBlock(val options: List<String>, selected: Int, val onSelect: (Int) -> Unit) {
     var selected by mutableIntStateOf(selected)
+}
+
+class SliderBlock(val min: Int, val max: Int, initial: Int, val format: (Float) -> String, val onPick: (Int) -> Unit) {
+    var value by mutableIntStateOf(initial.coerceIn(min, max))
 }
 
 class ProgressBlock {
@@ -166,6 +172,11 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
     /** A row of buttons of which one is picked. */
     fun choice(options: Array<String>, selected: Int, onSelect: java.util.function.IntConsumer): ChoiceBlock =
         ChoiceBlock(options.toList(), selected) { onSelect.accept(it) }.also { blocks.add(it) }
+
+    /** A slider over whole numbers, with the picked one shown above it. */
+    fun slider(min: Int, max: Int, selected: Int, format: ValueText, onPick: java.util.function.IntConsumer) {
+        blocks.add(SliderBlock(min, max, selected, format::of) { onPick.accept(it) })
+    }
 
     fun progress(): ProgressBlock = ProgressBlock().also { blocks.add(it) }
 
@@ -291,6 +302,15 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.primary,
             )
+            is SliderBlock -> Column(modifier.fillMaxWidth()) {
+                Text(block.format(block.value.toFloat()), style = MaterialTheme.typography.titleLargeEmphasized)
+                Slider(
+                    value = block.value.toFloat(),
+                    onValueChange = { block.value = it.roundToInt() },
+                    onValueChangeFinished = { block.onPick(block.value) },
+                    valueRange = block.min.toFloat()..block.max.toFloat(),
+                )
+            }
             is FieldBlock -> if (block.visible) OutlinedTextField(
                 value = block.value,
                 onValueChange = {

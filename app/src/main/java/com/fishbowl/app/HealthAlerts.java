@@ -21,7 +21,7 @@ final class HealthAlerts {
     private static final String PREFS = "pocketfin_health";
     private static final String CHANNEL = "pocketfin_health";
     private static final int FIRST_ID = 2010;
-    static final int[] STORAGE_GB = {1, 2, 5};
+    static final int MAX_STORAGE_GB = 50;
     static final int[] BATTERY_HOURS = {1, 2, 4};
 
     private final Context context;

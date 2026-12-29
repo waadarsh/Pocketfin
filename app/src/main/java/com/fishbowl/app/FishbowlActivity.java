@@ -2139,9 +2139,8 @@ public final class FishbowlActivity extends AppCompatActivity
                     refreshPermissionsUI();
                 });
         d.heading("Warn when free storage is below");
-        d.choice(labels(HealthAlerts.STORAGE_GB, " GB"),
-                indexOf(HealthAlerts.STORAGE_GB, HealthAlerts.storageGb(this)),
-                i -> health.edit().putInt("storage_gb", HealthAlerts.STORAGE_GB[i]).apply());
+        d.slider(1, HealthAlerts.MAX_STORAGE_GB, HealthAlerts.storageGb(this), v -> (int) v + " GB",
+                value -> health.edit().putInt("storage_gb", value).apply());
         d.heading("Warn when on battery for");
         d.choice(labels(HealthAlerts.BATTERY_HOURS, " h"),
                 indexOf(HealthAlerts.BATTERY_HOURS, HealthAlerts.batteryHours(this)),
