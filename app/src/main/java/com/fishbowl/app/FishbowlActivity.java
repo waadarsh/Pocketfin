@@ -2153,11 +2153,11 @@ public final class FishbowlActivity extends AppCompatActivity
     private void showTemperatures() {
         java.util.List<HeatPolicy.Sample> samples = PowerRules.temperatures();
         if (samples.size() < 2) return;
-        long now = android.os.SystemClock.elapsedRealtime();
+        long latest = samples.get(samples.size() - 1).time;
         java.util.List<Float> minutesAgo = new java.util.ArrayList<>();
         java.util.List<Float> celsius = new java.util.ArrayList<>();
         for (HeatPolicy.Sample sample : samples) {
-            minutesAgo.add((now - sample.time) / 60_000f);
+            minutesAgo.add((latest - sample.time) / 60_000f);
             celsius.add(sample.celsius);
         }
         homeUi.setTemperatures(new com.fishbowl.app.ui.Temperatures(minutesAgo, celsius,

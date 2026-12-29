@@ -124,6 +124,7 @@ final class JellyfinTasks {
             int code = connection.getResponseCode();
             if (code != 200) throw new IOException("Sign-in answered " + code);
             token = new JSONObject(read(connection.getInputStream())).getString("AccessToken");
+            Log.i(TAG, "Signed in to Jellyfin");
         } finally {
             connection.disconnect();
         }

@@ -149,6 +149,7 @@ private fun TemperatureCard(temperatures: Temperatures, modifier: Modifier = Mod
                 xValues = temperatures.minutesAgo.map { -it },
                 xFormatter = { if (it > -0.5f) "now" else "${-it.roundToInt()} min ago" },
                 showMarkers = false,
+                valueFormatter = { "${it.roundToInt()} °C" },
                 goal = temperatures.limit?.let { Goal(it, "Limit") },
                 height = Dimens.chart,
             )
