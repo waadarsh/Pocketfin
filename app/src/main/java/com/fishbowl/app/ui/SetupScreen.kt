@@ -2,6 +2,7 @@ package com.fishbowl.app.ui
 
 import android.content.Context
 import android.view.View
+import com.fishbowl.app.RuntimeVersions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,9 +49,13 @@ object SetupViews {
 }
 
 /** The stages the bootstrapper itself reports, in order. */
-private val STEPS = listOf(
+private fun steps(jellyfin: String) = listOf(
     Step("Preparing the runtime"),
-    Step("Extracting Jellyfin 12.4.0, .NET and FFmpeg", "Unpacked from inside the app"),
+    // Before it is unpacked there is no installed version to name
+    Step(
+        "Extracting Jellyfin${if (jellyfin == RuntimeVersions.UNKNOWN) "" else " $jellyfin"}, .NET and FFmpeg",
+        "Unpacked from inside the app",
+    ),
     Step("Setting permissions and system libraries"),
 )
 
@@ -126,7 +131,7 @@ private fun Progress(ui: SetupUi, modifier: Modifier = Modifier) {
             }
             LinearWavyProgressIndicator(progress = { ui.percent / 100f }, Modifier.fillMaxWidth())
         }
-        Stepper(STEPS, ui.step, orientation = StepperOrientation.Vertical)
+        Stepper(steps(RuntimeVersions.current.jellyfin), ui.step, orientation = StepperOrientation.Vertical)
     }
 }
 

@@ -31,6 +31,7 @@ import io.github.waadarsh.expressivecharts.Status
 import io.github.waadarsh.expressivecharts.StatusDot
 import kotlin.math.roundToInt
 import android.content.Context
+import com.fishbowl.app.RuntimeVersions
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -257,7 +258,7 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
 
 @Composable
 private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions) {
-    Header(ui.version)
+    Header("${ui.version} • Jellyfin ${RuntimeVersions.current.jellyfin}")
     ui.passwordReset?.let { PasswordResetCard(it, actions) }
     StatusCard(ui, actions)
     ui.startup?.let { StartupCard(it) }

@@ -902,8 +902,10 @@ public final class UpdateManager {
 
     public java.util.List<ServiceVersionInfo> getUniversalServiceVersionMatrix() {
         java.util.List<ServiceVersionInfo> list = new java.util.ArrayList<>();
-        list.add(new ServiceVersionInfo("jellyfin", "Jellyfin Server", "12.4.0", "12.4.0", false,
-                "Bundled Jellyfin server (.NET 10 ARM64, FFmpeg 7.x)."));
+        RuntimeVersions.Versions installed = RuntimeVersions.getCurrent();
+        list.add(new ServiceVersionInfo("jellyfin", "Jellyfin Server", installed.getJellyfin(),
+                installed.getJellyfin(), false,
+                "Bundled Jellyfin server (.NET " + installed.getDotnet() + " ARM64, FFmpeg " + installed.getFfmpeg() + ")."));
         return list;
     }
 
@@ -939,7 +941,8 @@ public final class UpdateManager {
     }
 
     public JellyfinCompatibilityReport checkJellyfinCompatibility(Context context) {
-        String targetVer = "12.4.0";
+        RuntimeVersions.Versions installed = RuntimeVersions.getCurrent();
+        String targetVer = installed.getJellyfin();
         String arch = System.getProperty("os.arch", "unknown");
         boolean isArm64 = false;
         for (String abi : android.os.Build.SUPPORTED_ABIS) {
@@ -962,12 +965,12 @@ public final class UpdateManager {
 
         boolean allOk = isArm64 && apiOk && storageOk && dotnetOk && ffmpegOk;
         StringBuilder sb = new StringBuilder();
-        sb.append("Jellyfin v").append(targetVer).append(" System Requirements & Compatibility:\n");
+        sb.append("Jellyfin ").append(targetVer).append(" System Requirements & Compatibility:\n");
         sb.append("• Architecture: ARM64/aarch64 -> ").append(isArm64 ? "SUPPORTED" : "UNSUPPORTED (" + arch + ")").append("\n");
         sb.append("• Android OS: API 24+ (Android 7.0+) -> ").append(apiOk ? "SUPPORTED (API " + apiLevel + ")" : "UNSUPPORTED").append("\n");
         sb.append("• Storage Free Space: >= 1.0 GB -> ").append(storageOk ? "ADEQUATE (" + (freeBytes / (1024 * 1024)) + " MB free)" : "INSUFFICIENT").append("\n");
-        sb.append("• .NET 10 LTS Runtime: ").append(dotnetOk ? "READY ($PREFIX/lib/dotnet/dotnet)" : "MISSING").append("\n");
-        sb.append("• FFmpeg 7.x Transcoding Engine: ").append(ffmpegOk ? "READY ($PREFIX/opt/jellyfin/bin/ffmpeg)" : "MISSING").append("\n");
+        sb.append("• .NET Runtime ").append(installed.getDotnet()).append(": ").append(dotnetOk ? "READY ($PREFIX/lib/dotnet/dotnet)" : "MISSING").append("\n");
+        sb.append("• FFmpeg ").append(installed.getFfmpeg()).append(" Transcoding Engine: ").append(ffmpegOk ? "READY ($PREFIX/opt/jellyfin/bin/ffmpeg)" : "MISSING").append("\n");
         sb.append("Compatibility Verdict: ").append(allOk ? "100% Fully Compatible" : "Requirements Check Incomplete");
 
         return new JellyfinCompatibilityReport(allOk, targetVer, arch, isArm64, apiLevel, apiOk,

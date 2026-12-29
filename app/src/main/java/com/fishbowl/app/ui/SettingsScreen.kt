@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.Role
 import com.fishbowl.app.LiveUpdate
 import com.fishbowl.app.MediaStorageManager
+import com.fishbowl.app.RuntimeVersions
 import io.github.waadarsh.expressivecharts.DonutChart
 import io.github.waadarsh.expressivecharts.PieEntry
 
@@ -554,9 +555,10 @@ private fun Updates(ui: SettingsUi, actions: SettingsActions) {
         SpecRow("Author", "Aadarsh Unni Wilson (waadarsh)")
         SpecRow("Source", "github.com/waadarsh/Pocketfin")
         Heading("Components")
-        SpecRow("Jellyfin server", "v12.4.0 (.NET 10 ARM64)")
-        SpecRow(".NET runtime", "v10.0.12 Linux Bionic")
-        SpecRow("Transcoder", "FFmpeg 8.1.3-Jellyfin ARM64")
+        val installed = RuntimeVersions.current
+        SpecRow("Jellyfin server", "${installed.jellyfin} (ARM64)")
+        SpecRow(".NET runtime", "${installed.dotnet} Linux Bionic")
+        SpecRow("Transcoder", "FFmpeg ${installed.ffmpeg} (Jellyfin build, ARM64)")
         SpecRow("Processor", "ARM64 (aarch64)")
         SpecRow("Database", "SQLite3 (on this phone)")
         SpecRow("Security", "OpenSSL 3.x")
@@ -615,11 +617,11 @@ private fun Advanced(ui: SettingsUi, actions: SettingsActions) {
     }
 }
 
-/** What the server runs on, as shipped inside the app. */
-private val RUNTIME_PARTS = listOf(
-    "Jellyfin server" to "12.4.0",
-    ".NET runtime" to "10.0.12",
-    "Jellyfin FFmpeg" to "8.1.3",
+/** What the server runs on, as installed. */
+private fun runtimeParts(installed: RuntimeVersions.Versions) = listOf(
+    "Jellyfin server" to installed.jellyfin,
+    ".NET runtime" to installed.dotnet,
+    "Jellyfin FFmpeg" to installed.ffmpeg,
     "System libraries" to "OpenSSL, SQLite",
 )
 
@@ -644,7 +646,7 @@ private fun RuntimeState(ui: SettingsUi, modifier: Modifier = Modifier) {
             )
         }
         if (ui.runtimeTone == RuntimeTone.OK) {
-            RUNTIME_PARTS.forEach { (name, version) ->
+            runtimeParts(RuntimeVersions.current).forEach { (name, version) ->
                 SettingRow(name, null, trailing = { Text(version) })
             }
         }

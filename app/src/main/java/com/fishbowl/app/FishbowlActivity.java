@@ -1032,7 +1032,7 @@ public final class FishbowlActivity extends AppCompatActivity
     // -- Tab 0: Home (Dashboard & Server Controls) ------------------------------
 
     private View buildHomeTab() {
-        homeUi.setVersion("v" + com.termux.BuildConfig.VERSION_NAME + " • Jellyfin 12.4.0");
+        homeUi.setVersion("v" + com.termux.BuildConfig.VERSION_NAME);
         renderClientStreamingEndpoints(cachedRawLanIp, cachedRawTailscaleIp);
         return HomeViews.home(this, homeUi, this);
     }
@@ -2078,13 +2078,7 @@ public final class FishbowlActivity extends AppCompatActivity
         settingsUi.setPackageName(getPackageName());
         settingsUi.setBackupFolder(BackupRestoreManager.folderName(this));
 
-        List<ServerVersion> versions = new java.util.ArrayList<>();
-        for (UpdateManager.ServiceVersionInfo svc : UpdateManager.getInstance(this).getUniversalServiceVersionMatrix()) {
-            String badge = "jellyfin".equalsIgnoreCase(svc.serviceId) ? "Compatible"
-                    : svc.updateAvailable ? "Update" : "Up to date";
-            versions.add(new ServerVersion(svc.serviceId, svc.displayName, svc.installedVersion, svc.notes, badge));
-        }
-        settingsUi.setVersions(versions);
+        showServerVersions();
 
         updateChannelSelectionUI();
         refreshUpdateUI();
@@ -2533,7 +2527,7 @@ public final class FishbowlActivity extends AppCompatActivity
     public void showCompatibility() {
         UpdateManager.JellyfinCompatibilityReport report = UpdateManager.getInstance(this).checkJellyfinCompatibility(this);
         PocketfinDialog d = new PocketfinDialog(this)
-                .title("Jellyfin 12.3 compatibility")
+                .title("Jellyfin " + report.targetVersion + " compatibility")
                 .subtitle("System requirements and architecture check");
         d.text(report.summary, Tone.NORMAL, true);
         d.button("OK", ButtonKind.PRIMARY).show();
@@ -3436,7 +3430,9 @@ public final class FishbowlActivity extends AppCompatActivity
         StringBuilder diag = new StringBuilder();
         diag.append("Pocketfin Jellyfin Diagnostic Report\n");
         diag.append("App Version: ").append(com.termux.BuildConfig.VERSION_NAME).append(" (Build ").append(com.termux.BuildConfig.VERSION_CODE).append(")\n");
-        diag.append("Jellyfin Core: 12.4.0 ARM64\n");
+        RuntimeVersions.Versions installed = RuntimeVersions.getCurrent();
+        diag.append("Jellyfin Core: ").append(installed.getJellyfin()).append(" ARM64\n");
+        diag.append(".NET: ").append(installed.getDotnet()).append(", FFmpeg: ").append(installed.getFfmpeg()).append("\n");
         diag.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
         diag.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         if (controller != null) {
@@ -3677,7 +3673,19 @@ public final class FishbowlActivity extends AppCompatActivity
         String lastErr = JellyfinBootstrapper.getLastError();
         JellyfinController.State state = controller != null ? controller.getState() : JellyfinController.State.UNINITIALIZED;
 
+    private void showServerVersions() {
+        List<ServerVersion> versions = new java.util.ArrayList<>();
+        for (UpdateManager.ServiceVersionInfo svc : UpdateManager.getInstance(this).getUniversalServiceVersionMatrix()) {
+            String badge = "jellyfin".equalsIgnoreCase(svc.serviceId) ? "Compatible"
+                    : svc.updateAvailable ? "Update" : "Up to date";
+            versions.add(new ServerVersion(svc.serviceId, svc.displayName, svc.installedVersion, svc.notes, badge));
+        }
+        settingsUi.setVersions(versions);
+    }
+
         if (state == JellyfinController.State.INITIALIZING) {
+        // Installing or reinstalling changes what there is to read
+        RuntimeVersions.refresh(this::showServerVersions);
             String step = controller.getBootstrapProgressMessage();
             int percent = controller.getBootstrapProgressPercent();
             String now = step == null || step.isEmpty() ? "" : step + " (" + percent + "%)\n";
