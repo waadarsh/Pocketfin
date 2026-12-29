@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -74,14 +77,17 @@ object ActivityViews {
         }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActions, modifier: Modifier = Modifier) {
+    // With the keyboard up there is only room for the search, the levels and what they find
+    val typing = WindowInsets.isImeVisible
     Surface(modifier.fillMaxSize()) {
         Box(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             val context = LocalContext.current
@@ -96,7 +102,7 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
             }
             BoxWithConstraints(Modifier.widthIn(max = Dimens.contentMax).fillMaxSize()) {
             // A short window scrolls as a whole, so the log never gets squeezed away
-            val short = maxHeight < 600.dp
+            val short = !typing && maxHeight < 600.dp
             Column(
                 Modifier
                     .fillMaxSize()
@@ -104,18 +110,20 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                     .padding(Dimens.l),
                 verticalArrangement = Arrangement.spacedBy(Dimens.m),
             ) {
-                Column {
-                    Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
-                    Text(
-                        "Live server log and errors",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (!typing) {
+                    Column {
+                        Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
+                        Text(
+                            "Live server log and errors",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Summary(ui.errors, ui.warnings)
                 }
-                Summary(ui.errors, ui.warnings)
                 Filters(ui.filter, actions)
                 SearchField(ui, result)
-                LogActions(ui, actions)
+                if (!typing) LogActions(ui, actions)
                 LogCard(ui, result.lines, dark, if (short) Modifier.height(280.dp) else Modifier.weight(1f))
                 Text(
                     ui.status.ifEmpty {
@@ -125,7 +133,7 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                BarClearance()
+                if (!typing) BarClearance()
             }
             }
         }
