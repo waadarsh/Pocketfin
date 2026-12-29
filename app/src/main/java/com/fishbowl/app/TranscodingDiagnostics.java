@@ -54,7 +54,7 @@ public final class TranscodingDiagnostics {
         public String speed = "N/A";
         public String fps = "N/A";
         public long durationMs = 0;
-        public String ffmpegVersion = "7.1.4-Jellyfin";
+        public String ffmpegVersion = "8.1.3-Jellyfin";
         public String details = "";
         public String error = null;
     }

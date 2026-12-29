@@ -556,7 +556,7 @@ private fun Updates(ui: SettingsUi, actions: SettingsActions) {
         Heading("Components")
         SpecRow("Jellyfin server", "v12.4.0 (.NET 10 ARM64)")
         SpecRow(".NET runtime", "v10.0.12 Linux Bionic")
-        SpecRow("Transcoder", "FFmpeg 7.1.4-Jellyfin ARM64")
+        SpecRow("Transcoder", "FFmpeg 8.1.3-Jellyfin ARM64")
         SpecRow("Processor", "ARM64 (aarch64)")
         SpecRow("Database", "SQLite3 (on this phone)")
         SpecRow("Security", "OpenSSL 3.x")
