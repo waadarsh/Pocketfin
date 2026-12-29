@@ -266,6 +266,18 @@ final class ServerApi {
         return new Request("POST", "/Users/" + id + "/Policy", next.put("EnabledFolders", folders).toString());
     }
 
+    // Quick Connect
+
+    /** Signs the device that shows {@code code} in as that user. */
+    static Request quickConnect(String code, String userId) {
+        return new Request("POST", query("/QuickConnect/Authorize", "code", code, "userId", userId), null);
+    }
+
+    /** Ends that device's sign-in; it has to sign in again. */
+    static Request signOutDevice(String id) {
+        return new Request("DELETE", query("/Devices", "id", id), null);
+    }
+
     // Tasks
 
     static Request runTask(String id, boolean run) {

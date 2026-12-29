@@ -30,6 +30,27 @@ public class ServerAdminTest {
     }
 
     @Test
+    public void quickConnectNamesTheCodeAndTheUser() {
+        ServerApi.Request request = ServerApi.quickConnect("123456", "u1");
+        assertEquals("POST", request.method);
+        assertEquals("/QuickConnect/Authorize?code=123456&userId=u1", request.path);
+        assertNull(request.body);
+    }
+
+    @Test
+    public void devicesComeLastSeenFirstAndOwnOnesAreMarked() throws Exception {
+        List<ServerData.Device> devices = ServerData.devices(new JSONObject("{\"Items\":["
+                + "{\"Id\":\"tv\",\"Name\":\"TV\",\"AppName\":\"Jellyfin Web\",\"DateLastActivity\":\"2026-01-01T00:00:00Z\"},"
+                + "{\"Id\":\"pocketfin-server\",\"Name\":\"Server phone\",\"AppName\":\"Pocketfin\","
+                + "\"DateLastActivity\":\"2026-02-01T00:00:00Z\"}]}"));
+        assertEquals("pocketfin-server", devices.get(0).id);
+        assertTrue(devices.get(0).own);
+        assertFalse(devices.get(1).own);
+        assertTrue(devices.get(1).web);
+        assertEquals("/Devices?id=a+b", ServerApi.signOutDevice("a b").path.replace("%20", "+"));
+    }
+
+    @Test
     public void accessKeepsTheRestOfThePolicy() throws Exception {
         JSONObject policy = new JSONObject().put("IsAdministrator", false)
                 .put("AuthenticationProviderId", "x").put("EnableAllFolders", true);

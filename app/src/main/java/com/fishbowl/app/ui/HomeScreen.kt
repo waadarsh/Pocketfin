@@ -426,7 +426,17 @@ private fun ServerButtons(ui: HomeUi, actions: HomeActions, modifier: Modifier =
                 Icon(Icons.Filled.Refresh, contentDescription = null, Modifier.size(Dimens.icon))
                 Text("Restart", Modifier.padding(start = Dimens.s))
             }
-            OutlinedButton(onClick = actions::stopServer, shapes = ButtonDefaults.shapes(), modifier = half, enabled = ui.stopEnabled) {
+            Button(
+                onClick = actions::stopServer,
+                shapes = ButtonDefaults.shapes(),
+                modifier = half,
+                enabled = ui.stopEnabled,
+                // The dark theme's error colour is a pale pink; its container is the red
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.run { if (ui.dark) errorContainer else error },
+                    contentColor = MaterialTheme.colorScheme.run { if (ui.dark) onErrorContainer else onError },
+                ),
+            ) {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = null, Modifier.size(Dimens.icon))
                 Text("Stop", Modifier.padding(start = Dimens.s))
             }

@@ -1097,6 +1097,14 @@ public final class FishbowlActivity extends AppCompatActivity
 
     @Override
     public void stopServer() {
+        PocketfinDialog d = new PocketfinDialog(this).title("Do you want to stop the server?");
+        d.text("Anything playing from it stops too.");
+        d.button("Cancel");
+        d.button("Stop", ButtonKind.DANGER, this::stopConfirmed);
+        d.show();
+    }
+
+    private void stopConfirmed() {
         if (debounced()) return;
         homeUi.setStopEnabled(false);
         homeUi.setRestartEnabled(false);

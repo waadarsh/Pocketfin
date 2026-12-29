@@ -20,6 +20,7 @@ import com.fishbowl.app.ui.AdminUi;
 import com.fishbowl.app.ui.AdminViews;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.CountRow;
+import com.fishbowl.app.ui.DeviceRow;
 import com.fishbowl.app.ui.DiskRow;
 import com.fishbowl.app.ui.FieldBlock;
 import com.fishbowl.app.ui.FolderRow;
@@ -77,6 +78,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
 
     private List<ServerData.Library> libraries = new ArrayList<>();
     private List<ServerData.User> users = new ArrayList<>();
+    private List<ServerData.Device> devices = new ArrayList<>();
 
     /** What the folder being picked is for: kept in case Android ends the activity meanwhile. */
     private Bundle picking = new Bundle();
@@ -257,10 +259,15 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                 withKey(api -> {
                     List<ServerData.Library> found = readLibraries(api);
                     List<ServerData.User> people = ServerData.users(new JSONArray(api.get("/Users")));
+                    boolean codes = "true".equals(api.get("/QuickConnect/Enabled").trim());
+                    List<ServerData.Device> signedIn = ServerData.devices(new JSONObject(api.get("/Devices")));
                     onUi(() -> {
                         libraries = found;
                         users = people;
+                        devices = signedIn;
                         ui.setUsers(userRows(people, found));
+                        ui.setQuickConnect(codes);
+                        ui.setDevices(deviceRows(signedIn));
                     });
                 }, null);
                 break;
@@ -304,6 +311,17 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                     + "\nLast active " + ServerData.ago(user.lastActivity, now);
             // The server keeps at least one administrator
             rows.add(new UserRow(user.id, user.name, detail, !user.admin || admins > 1));
+        }
+        return rows;
+    }
+
+    private static List<DeviceRow> deviceRows(List<ServerData.Device> devices) {
+        List<DeviceRow> rows = new ArrayList<>();
+        Instant now = Instant.now();
+        for (ServerData.Device device : devices) {
+            String who = device.user.isEmpty() ? device.app : device.app + " · " + device.user;
+            rows.add(new DeviceRow(device.id, device.name,
+                    who + "\nLast seen " + ServerData.ago(device.lastActivity, now), device.own));
         }
         return rows;
     }
@@ -688,6 +706,49 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             if (user.id.equals(id)) return user;
         }
         return null;
+    }
+
+    @Override
+    public void quickConnect(String id) {
+        ServerData.User user = user(id);
+        if (user == null) return;
+        PocketfinDialog d = new PocketfinDialog(this).title("Quick Connect");
+        d.text("Enter the code the other device is showing. It will be signed in as " + user.name + ".");
+        FieldBlock field = d.field("Code");
+        d.button("Cancel");
+        d.button("Continue", ButtonKind.PRIMARY, () -> {
+            String code = field.getValue().replace(" ", "");
+            if (code.isEmpty()) return;
+            confirm("Sign in a device as " + user.name + "?",
+                    "The device showing " + code + " gets everything " + user.name + " can do, until it signs out.",
+                    "Sign it in", () -> authorize(code, id));
+        });
+        d.show();
+    }
+
+    private void authorize(String code, String userId) {
+        withKey(api -> {
+            boolean signedIn = "true".equals(api.send(ServerApi.quickConnect(code, userId)).trim());
+            onUi(() -> {
+                if (signedIn) Toast.makeText(this, "Device signed in", Toast.LENGTH_SHORT).show();
+                else notice("Not signed in", "The server did not accept that code.");
+            });
+        }, message -> notice("Not signed in",
+                "Check that the code is still showing on the device.\n\n" + message));
+    }
+
+    @Override
+    public void signOutDevice(String id) {
+        for (ServerData.Device device : devices) {
+            if (!device.id.equals(id) || device.own) continue;
+            String warning = device.web
+                    ? "\n\nThis may be the Jellyfin screen inside Pocketfin, which would ask you to sign in again."
+                    : "";
+            confirm("Sign out " + device.name + "?",
+                    device.app + " has to sign in again before it can play anything." + warning,
+                    "Sign out", () -> change(api -> api.send(ServerApi.signOutDevice(id))));
+            return;
+        }
     }
 
     @Override

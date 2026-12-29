@@ -30,6 +30,8 @@ data class FolderRow(val path: String, val missing: Boolean, val onDrive: Boolea
 
 data class LibraryRow(val name: String, val type: String, val folders: List<FolderRow>)
 
+data class DeviceRow(val id: String, val name: String, val detail: String, val own: Boolean)
+
 data class UserRow(val id: String, val name: String, val detail: String, val canDelete: Boolean)
 
 /** What the server screens show. The activity owns the logic and writes the results here. */
@@ -47,6 +49,9 @@ class AdminUi {
 
     var libraries by mutableStateOf(emptyList<LibraryRow>())
     var users by mutableStateOf(emptyList<UserRow>())
+    /** Whether the server takes Quick Connect codes; null until it has said. */
+    var quickConnect by mutableStateOf<Boolean?>(null)
+    var devices by mutableStateOf(emptyList<DeviceRow>())
 }
 
 interface AdminActions {
@@ -70,4 +75,6 @@ interface AdminActions {
     fun userLibraries(id: String)
     fun userPassword(id: String)
     fun deleteUser(id: String)
+    fun quickConnect(id: String)
+    fun signOutDevice(id: String)
 }

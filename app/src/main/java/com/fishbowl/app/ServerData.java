@@ -57,6 +57,19 @@ final class ServerData {
         JSONObject policy;
     }
 
+    /** Something signed in to the server. Its access token is in the answer too, and is never read. */
+    static final class Device {
+        String id;
+        String name;
+        String app;
+        String user;
+        String lastActivity;
+        /** One of Pocketfin's own, which signs the server in from this phone. */
+        boolean own;
+        /** A web page, which may be the Jellyfin screen inside Pocketfin. */
+        boolean web;
+    }
+
     static final class Disk {
         String library;
         String path;
@@ -188,6 +201,28 @@ final class ServerData {
             users.add(user);
         }
         return users;
+    }
+
+    /** The signed-in devices, the one seen last first. */
+    static List<Device> devices(JSONObject result) throws JSONException {
+        JSONArray items = result.getJSONArray("Items");
+        List<Device> devices = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            Device device = new Device();
+            device.id = item.getString("Id");
+            String given = text(item, "CustomName");
+            device.name = given.isEmpty() ? text(item, "Name") : given;
+            String app = text(item, "AppName");
+            device.app = (app + " " + text(item, "AppVersion")).trim();
+            device.user = text(item, "LastUserName");
+            device.lastActivity = text(item, "DateLastActivity");
+            device.own = device.id.startsWith("pocketfin-") || "Pocketfin".equals(app);
+            device.web = "Jellyfin Web".equals(app);
+            devices.add(device);
+        }
+        devices.sort((a, b) -> b.lastActivity.compareTo(a.lastActivity));
+        return devices;
     }
 
     /** The drive under each folder of each library: how full it is. */

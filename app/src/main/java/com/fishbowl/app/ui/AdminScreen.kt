@@ -455,6 +455,43 @@ private fun LibraryMenu(library: String, actions: AdminActions, modifier: Modifi
     }
 }
 
+@Composable
+private fun Devices(devices: List<DeviceRow>, actions: AdminActions, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+        Heading("Signed-in devices")
+        Group {
+            if (devices.isEmpty()) SettingRow("No device is signed in", null)
+            devices.forEach { device ->
+                SettingRow(device.name, device.detail, trailing = {
+                    if (device.own) {
+                        Muted("This app")
+                    } else {
+                        TextButton(onClick = { actions.signOutDevice(device.id) }) { Text("Sign out") }
+                    }
+                })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun QuickConnectCard(on: Boolean, users: List<UserRow>, actions: AdminActions, modifier: Modifier = Modifier) {
+    SectionCard(modifier) {
+        Text("Quick Connect", style = MaterialTheme.typography.titleMediumEmphasized)
+        if (on) {
+            Muted("Sign in a TV or another device with the code it shows, without typing a password there.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                users.forEach {
+                    FilledTonalButton(onClick = { actions.quickConnect(it.id) }) { Text("Sign in as ${it.name}") }
+                }
+            }
+        } else {
+            Muted("It is off on this server. It can be turned on in Jellyfin's web dashboard.")
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
@@ -463,6 +500,7 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = Dimens.button),
     ) { Text("Add user") }
+    ui.quickConnect?.let { QuickConnectCard(it, ui.users, actions) }
     ui.users.forEach { user ->
         SectionCard {
             CardHeader(user.name, user.detail, badge = {
@@ -480,4 +518,5 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
             }
         }
     }
+    Devices(ui.devices, actions)
 }
