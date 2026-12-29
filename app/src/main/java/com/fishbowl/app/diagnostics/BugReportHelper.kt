@@ -242,9 +242,9 @@ object BugReportHelper {
             },
             if (isLongLog) Tone.WARNING else Tone.MUTED,
         )
-        dialog.action("Copy report") { copyReportToClipboard(activity, fullReport) }
-        dialog.button("Cancel")
-        dialog.button("Open GitHub", ButtonKind.PRIMARY) {
+        // Full-width and stacked, the main one first and Cancel centred under them
+        dialog.action("Open GitHub", ButtonKind.PRIMARY) {
+            dialog.dismiss()
             // Copied too, so that a long log can be pasted into the issue
             copyReportToClipboard(activity, fullReport)
             try {
@@ -255,6 +255,8 @@ object BugReportHelper {
                 showFallbackErrorDialog(activity, fullReport)
             }
         }
+        dialog.action("Copy report") { copyReportToClipboard(activity, fullReport) }
+        dialog.action("Cancel", ButtonKind.PLAIN) { dialog.dismiss() }
         dialog.show()
     }
 
