@@ -214,6 +214,8 @@ jobs:
               SHA=$(sha256sum "$apk" | cut -d ' ' -f 1)
               SIZE=$(stat -c%s "$apk" 2>/dev/null || stat -f%z "$apk")
               echo "${SHA}  ${apk}" >> "$GITHUB_WORKSPACE/release-checksums.sha256"
+              # The updater refuses a release without this file beside the APK
+              echo "${SHA}  ${apk}" > "${apk}.sha256"
               echo "| \`${apk}\` | ${SIZE} bytes | \`${SHA}\` |" >> "$GITHUB_WORKSPACE/release-summary.md"
             fi
           done
@@ -256,4 +258,5 @@ jobs:
             ```
           files: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/*.apk.sha256
             release-checksums.sha256

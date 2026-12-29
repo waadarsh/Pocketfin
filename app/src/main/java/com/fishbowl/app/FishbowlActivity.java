@@ -3831,7 +3831,9 @@ public final class FishbowlActivity extends AppCompatActivity
                 offerUpdate("Open settings", () -> manager.openInstallPermissionSettings(this));
                 break;
             case VERIFICATION_FAILED:
-                showUpdate(UpdatePhase.ERROR, "Couldn't verify the update", "The downloaded file was not right");
+                showUpdate(UpdatePhase.ERROR, "Couldn't verify the update",
+                        manager.getFailureReason().isEmpty()
+                                ? "The downloaded file was not right" : manager.getFailureReason());
                 offerUpdate("Download again", () -> manager.startDownload(this));
                 break;
             case DOWNLOAD_FAILED:

@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -106,6 +107,8 @@ public final class UpdateManager {
     private String latestReleaseNotes = "";
     private String apkUrl = "";
     private String sha256Url = "";
+    private String patchUrl = "";
+    private volatile String failureReason = "";
     private long totalApkSize = 0;
     private long downloadedBytes = 0;
     private File downloadedApkFile;
@@ -193,6 +196,11 @@ public final class UpdateManager {
 
     public synchronized long getTotalApkSize() {
         return totalApkSize;
+    }
+
+    /** Why the last download was refused or failed, or empty. */
+    public String getFailureReason() {
+        return failureReason;
     }
 
     public synchronized String getApkUrl() {
@@ -347,6 +355,7 @@ public final class UpdateManager {
 
                     String downloadUrl = "";
                     String checksumUrl = "";
+                    String smallUrl = "";
                     if (assets != null) {
                         String bestApkName = "";
 
@@ -387,16 +396,10 @@ public final class UpdateManager {
                             }
                         }
 
-                        // Match checksum for the chosen APK
+                        // Only this APK's own checksum counts, and only a patch made from this version
                         if (!bestApkName.isEmpty()) {
-                            for (int i = 0; i < assets.length(); i++) {
-                                JSONObject asset = assets.getJSONObject(i);
-                                String name = asset.optString("name", "");
-                                if (name.equals(bestApkName + ".sha256") || name.endsWith(".apk.sha256") || name.endsWith(".sha256")) {
-                                    checksumUrl = asset.optString("browser_download_url", "");
-                                    break;
-                                }
-                            }
+                            checksumUrl = assetUrl(assets, bestApkName + ".sha256");
+                            smallUrl = assetUrl(assets, patchName(bestApkName, getCurrentVersionName(context)));
                         }
                     }
 
@@ -412,6 +415,7 @@ public final class UpdateManager {
                         latestReleaseNotes = cleanReleaseNotes(body);
                         apkUrl = downloadUrl;
                         sha256Url = checksumUrl;
+                        patchUrl = smallUrl;
                     }
 
                     prefs.edit()
@@ -435,6 +439,30 @@ public final class UpdateManager {
                 }
             }
         });
+    }
+
+    /** The HTTPS address of the release asset with exactly this name, or empty. */
+    static String assetUrl(JSONArray assets, String name) {
+        for (int i = 0; assets != null && i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset != null && name.equals(asset.optString("name", ""))) {
+                String url = asset.optString("browser_download_url", "");
+                return url.toLowerCase(Locale.ROOT).startsWith("https://") ? url : "";
+            }
+        }
+        return "";
+    }
+
+    /** The name tools/make-patch.sh gives the patch from {@code installedVersion} to this APK. */
+    static String patchName(String apkName, String installedVersion) {
+        return apkName.substring(0, apkName.length() - ".apk".length()) + "-from-" + installedVersion + ".patch";
+    }
+
+    /** The checksum on the first line of a .sha256 file, or empty where there is none. */
+    static String parseChecksum(String line) {
+        if (line == null) return "";
+        String first = line.trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
+        return first.matches("[0-9a-f]{64}") ? first : "";
     }
 
     private int extractVersionCode(JSONObject releaseJson) {
@@ -530,6 +558,7 @@ public final class UpdateManager {
 
         isDownloading = true;
         cancelRequested = false;
+        failureReason = "";
         prefs.edit().remove(KEY_READY_CODE).remove(KEY_READY_SIZE).remove(KEY_READY_INSTALL).apply();
         synchronized (this) {
             downloadedBytes = 0;
@@ -542,9 +571,6 @@ public final class UpdateManager {
         notifyStateChanged(State.DOWNLOADING);
 
         executor.execute(() -> {
-            HttpURLConnection conn = null;
-            FileOutputStream out = null;
-            InputStream in = null;
             try {
                 File dir = new File(context.getCacheDir(), "updates");
                 if (dir.exists()) {
@@ -554,43 +580,105 @@ public final class UpdateManager {
 
                 downloadedApkFile = new File(dir, "Pocketfin-update.apk");
 
-                URL url = new URL(apkUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.setRequestMethod("GET");
-                conn.connect();
-
-                int responseCode = conn.getResponseCode();
-                if (responseCode == 200) {
-                    long totalSize = conn.getContentLength();
-                    in = new BufferedInputStream(conn.getInputStream());
-                    out = new FileOutputStream(downloadedApkFile);
-
-                    boolean complete = copyUnlessCancelled(in, out, () -> cancelRequested,
-                            downloaded -> notifyProgress(downloaded, totalSize));
-                    out.close();
-                    in.close();
-
-                    if (complete) verifyAndInstall(context);
-                    else discardCancelled(context);
-                } else {
-                    notifyStateChanged(State.DOWNLOAD_FAILED);
+                // Without a published checksum there is nothing to compare with, so nothing is fetched
+                String expected = fetchChecksum(sha256Url);
+                if (expected.isEmpty()) {
+                    fail(State.VERIFICATION_FAILED,
+                            "This release has no checksum file, so the update was refused");
+                    return;
                 }
+
+                boolean patched = !patchUrl.isEmpty() && buildFromPatch(context, dir, expected);
+                if (!patched && !cancelRequested) {
+                    notifyStateChanged(State.DOWNLOADING);
+                    if (!download(apkUrl, downloadedApkFile) && !cancelRequested) {
+                        fail(State.DOWNLOAD_FAILED, "");
+                        return;
+                    }
+                }
+
+                if (cancelRequested) discardCancelled(context);
+                else verifyAndInstall(context, expected);
             } catch (Exception e) {
                 if (cancelRequested) {
                     discardCancelled(context);
                 } else {
                     Log.e(TAG, "Error downloading update", e);
-                    notifyStateChanged(State.DOWNLOAD_FAILED);
+                    fail(State.DOWNLOAD_FAILED, "");
                 }
             } finally {
                 isDownloading = false;
-                try { if (out != null) out.close(); } catch (Exception ignored) {}
-                try { if (in != null) in.close(); } catch (Exception ignored) {}
-                if (conn != null) conn.disconnect();
             }
         });
+    }
+
+    /**
+     * Fetches the small patch and rebuilds the new APK from the installed one. False means the full
+     * APK has to be downloaded instead, whatever went wrong.
+     */
+    private boolean buildFromPatch(Context context, File dir, String expected) {
+        File patch = new File(dir, "update.patch");
+        try {
+            if (!download(patchUrl, patch)) return false;
+            if (!expected.equals(BsPatch.info(patch).newSha)) {
+                throw new IOException("The patch is for a different build");
+            }
+            notifyStateChanged(State.VERIFYING);
+            BsPatch.apply(new File(context.getApplicationInfo().sourceDir), patch, downloadedApkFile,
+                    () -> cancelRequested);
+            Log.i(TAG, "Update rebuilt from a patch of " + patch.length() + " bytes");
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Could not use the patch, downloading the full update: " + e.getMessage());
+            downloadedApkFile.delete();
+            return false;
+        } finally {
+            patch.delete();
+        }
+    }
+
+    /** True once the whole file is there. False if the server refused it or it was cancelled. */
+    private boolean download(String address, File target) throws IOException {
+        if (cancelRequested) return false;
+        HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
+        try {
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() != 200) return false;
+            long totalSize = conn.getContentLength();
+            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                 OutputStream out = new FileOutputStream(target)) {
+                return copyUnlessCancelled(in, out, () -> cancelRequested,
+                        downloaded -> notifyProgress(downloaded, totalSize));
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /** Empty if the release has no usable checksum file. Throws if it could not be asked for. */
+    private String fetchChecksum(String address) throws IOException {
+        if (address.isEmpty()) return "";
+        HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
+        try {
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            conn.setRequestMethod("GET");
+            int code = conn.getResponseCode();
+            if (code == 404) return "";
+            if (code != 200) throw new IOException("Checksum file answered " + code);
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                return parseChecksum(reader.readLine());
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private void fail(State state, String reason) {
+        failureReason = reason;
+        notifyStateChanged(state);
     }
 
     /** Stops the download that is running. The part already fetched is thrown away. */
@@ -628,7 +716,7 @@ public final class UpdateManager {
                 ? State.UPDATE_AVAILABLE : State.UP_TO_DATE);
     }
 
-    private void verifyAndInstall(Context context) {
+    private void verifyAndInstall(Context context, String expectedHash) {
         notifyStateChanged(State.VERIFYING);
 
         if (downloadedApkFile == null || !downloadedApkFile.exists() || downloadedApkFile.length() <= 0) {
@@ -637,50 +725,22 @@ public final class UpdateManager {
             return;
         }
 
-        // 1. SHA-256 Checksum Verification (if available)
-        String expectedHash = "";
-        if (!sha256Url.isEmpty()) {
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(sha256Url);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                conn.setRequestMethod("GET");
-                if (conn.getResponseCode() == 200) {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                    String line = reader.readLine();
-                    if (line != null) {
-                        expectedHash = line.split("\\s+")[0].trim().toLowerCase();
-                    }
-                    reader.close();
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Could not fetch expected sha256 checksum", e);
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
+        // 1. SHA-256 Checksum Verification
+        String calculatedHash = calculateSHA256(downloadedApkFile);
+        if (calculatedHash == null || !calculatedHash.equalsIgnoreCase(expectedHash)) {
+            Log.e(TAG, "Checksum verification failed: expected=" + expectedHash + ", got=" + calculatedHash);
+            downloadedApkFile.delete();
+            notifyStateChanged(State.VERIFICATION_FAILED);
+            return;
         }
-
-        if (!expectedHash.isEmpty()) {
-            String calculatedHash = calculateSHA256(downloadedApkFile);
-            if (calculatedHash == null || !calculatedHash.equalsIgnoreCase(expectedHash)) {
-                Log.e(TAG, "Checksum verification failed: expected=" + expectedHash + ", got=" + calculatedHash);
-                if (downloadedApkFile != null && downloadedApkFile.exists()) {
-                    downloadedApkFile.delete();
-                }
-                notifyStateChanged(State.VERIFICATION_FAILED);
-                return;
-            }
-            Log.i(TAG, "Checksum SHA-256 verification succeeded.");
-        }
+        Log.i(TAG, "Checksum SHA-256 verification succeeded.");
 
         // 2. Structural & Cryptographic Package Verification
         try {
             PackageManager pm = context.getPackageManager();
             PackageInfo archiveInfo = pm.getPackageArchiveInfo(
                     downloadedApkFile.getAbsolutePath(),
-                    PackageManager.GET_SIGNATURES | PackageManager.GET_ACTIVITIES);
+                    SIGNER_FLAGS | PackageManager.GET_ACTIVITIES);
 
             if (archiveInfo == null || archiveInfo.packageName == null) {
                 Log.e(TAG, "Package archive info could not be parsed from downloaded APK");
@@ -707,29 +767,15 @@ public final class UpdateManager {
                 return;
             }
 
-            // Verify signature compatibility with currently installed package
-            try {
-                PackageInfo currentInfo = pm.getPackageInfo(currentPkg, PackageManager.GET_SIGNATURES);
-                if (currentInfo.signatures != null && currentInfo.signatures.length > 0 &&
-                        archiveInfo.signatures != null && archiveInfo.signatures.length > 0) {
-                    boolean sigMatch = false;
-                    for (android.content.pm.Signature curSig : currentInfo.signatures) {
-                        for (android.content.pm.Signature archSig : archiveInfo.signatures) {
-                            if (curSig.equals(archSig)) {
-                                sigMatch = true;
-                                break;
-                            }
-                        }
-                        if (sigMatch) break;
-                    }
-                    if (!sigMatch) {
-                        Log.e(TAG, "APK signature mismatch with currently installed certificate");
-                        if (downloadedApkFile.exists()) downloadedApkFile.delete();
-                        notifyStateChanged(State.VERIFICATION_FAILED);
-                        return;
-                    }
-                }
-            } catch (PackageManager.NameNotFoundException ignored) {}
+            // The update must be signed, and by the key that signed the installed app
+            PackageInfo currentInfo = pm.getPackageInfo(currentPkg, SIGNER_FLAGS);
+            if (!sameSigner(signers(currentInfo), signers(archiveInfo))) {
+                Log.e(TAG, "APK signature is missing or differs from the installed certificate");
+                downloadedApkFile.delete();
+                fail(State.VERIFICATION_FAILED,
+                        "The update's signature is missing or not ours, so it was refused");
+                return;
+            }
 
             Log.i(TAG, "Package archive structural, identity, and signature verification succeeded for " + archiveInfo.packageName);
             prefs.edit().putInt(KEY_READY_CODE, archiveInfo.versionCode)
@@ -744,6 +790,31 @@ public final class UpdateManager {
             }
             notifyStateChanged(State.VERIFICATION_FAILED);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static final int SIGNER_FLAGS =
+            PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES;
+
+    /** Some Android versions leave signingInfo empty for a file that is not installed. */
+    @SuppressWarnings("deprecation")
+    private static Signature[] signers(PackageInfo info) {
+        if (info.signingInfo != null) {
+            Signature[] current = info.signingInfo.getApkContentsSigners();
+            if (current != null && current.length > 0) return current;
+        }
+        return info.signatures;
+    }
+
+    /** False whenever either side has no signature to compare. */
+    static boolean sameSigner(Signature[] installed, Signature[] update) {
+        if (installed == null || update == null) return false;
+        for (Signature one : installed) {
+            for (Signature other : update) {
+                if (one != null && one.equals(other)) return true;
+            }
+        }
+        return false;
     }
 
     public static String calculateSHA256(File file) {

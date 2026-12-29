@@ -84,6 +84,11 @@ public final class UpdateService extends Service {
         if (manager.wasCancelled() && (state == UpdateManager.State.UPDATE_AVAILABLE
                 || state == UpdateManager.State.UP_TO_DATE)) {
             stopWatching(manager);
+        } else if (state == UpdateManager.State.DOWNLOADING) {
+            // Also reached when a patch could not be used and the full download starts
+            verifying = false;
+            percent = 0;
+            show(context, manager);
         } else if (state == UpdateManager.State.VERIFYING) {
             verifying = true;
             show(context, manager);
@@ -93,7 +98,9 @@ public final class UpdateService extends Service {
         } else if (state == UpdateManager.State.DOWNLOAD_FAILED) {
             finish(context, manager, "Update download failed", "Tap to try again");
         } else if (state == UpdateManager.State.VERIFICATION_FAILED) {
-            finish(context, manager, "Update could not be verified", "Tap to download it again");
+            String reason = manager.getFailureReason();
+            finish(context, manager, "Update could not be verified",
+                    reason.isEmpty() ? "Tap to download it again" : reason);
         }
     }
 
