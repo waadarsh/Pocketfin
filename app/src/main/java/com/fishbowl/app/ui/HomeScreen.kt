@@ -3,12 +3,10 @@ package com.fishbowl.app.ui
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.key
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
-import androidx.activity.compose.BackHandler
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.Goal
 import io.github.waadarsh.expressivecharts.LineChart
@@ -166,9 +164,9 @@ internal fun BarClearance() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
-    BackHandler(ui.tab == 0 && ui.connectOpen) { ui.connectOpen = false }
+    val back = backGesture(ui.tab == 0 && ui.connectOpen) { ui.connectOpen = false }
     Surface(modifier.fillMaxSize()) {
-        key(ui.connectOpen) {
+        PageSwitch(ui.connectOpen, { if (it) 1 else 0 }, back) { connect ->
             Box(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -180,7 +178,7 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
                     Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
                     verticalArrangement = Arrangement.spacedBy(Dimens.s),
                 ) {
-                    if (ui.connectOpen) ConnectPage(ui, actions) else Dashboard(ui, actions)
+                    if (connect) ConnectPage(ui, actions) else Dashboard(ui, actions)
                     BarClearance()
                 }
             }

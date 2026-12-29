@@ -112,9 +112,21 @@ final class JellyfinTasks {
     }
 
     private String call(Context context, String method, String path) throws IOException, JSONException {
+        return call(context, method, path, null);
+    }
+
+    /** A request as the signed-in administrator, with a JSON body if one is given. */
+    String call(Context context, String method, String path, String body) throws IOException, JSONException {
         if (token == null) signIn(context);
         HttpURLConnection connection = open(method, path, CLIENT + ", Token=\"" + token + "\"");
         try {
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+            }
             int code = connection.getResponseCode();
             if (code == 401) token = null; // signed in again at the next check
             if (code >= 300) throw new IOException(method + " " + path + " answered " + code);

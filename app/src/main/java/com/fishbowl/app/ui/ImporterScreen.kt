@@ -2,7 +2,7 @@ package com.fishbowl.app.ui
 
 import android.content.Context
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,17 +48,19 @@ object ImporterViews {
 
 @Composable
 private fun ImporterScreen(ui: ImporterUi, actions: ImporterActions, modifier: Modifier = Modifier) {
-    ScrollingScreen(modifier) {
-        // Elsewhere back leaves the screen, which Android does itself and can preview
-        BackHandler(ui.page == ImportPage.RESULTS || ui.page == ImportPage.REVIEW || ui.page == ImportPage.DONE) {
-            actions.back()
-        }
-        when (ui.page) {
-            ImportPage.SOURCE -> SourcePage(ui, actions)
-            ImportPage.RESULTS -> ResultsPage(ui, actions)
-            ImportPage.REVIEW -> ReviewPage(ui, actions)
-            ImportPage.IMPORTING -> ImportingPage(ui, actions)
-            ImportPage.DONE -> DonePage(ui, actions)
+    // Elsewhere back leaves the screen, which Android does itself and can preview
+    val back = backGesture(ui.page == ImportPage.RESULTS || ui.page == ImportPage.REVIEW || ui.page == ImportPage.DONE) {
+        actions.back()
+    }
+    PageSwitch(ui.page, { it.ordinal }, modifier.then(back)) { page ->
+        ScrollingScreen {
+            when (page) {
+                ImportPage.SOURCE -> SourcePage(ui, actions)
+                ImportPage.RESULTS -> ResultsPage(ui, actions)
+                ImportPage.REVIEW -> ReviewPage(ui, actions)
+                ImportPage.IMPORTING -> ImportingPage(ui, actions)
+                ImportPage.DONE -> DonePage(ui, actions)
+            }
         }
     }
 }
@@ -74,7 +76,7 @@ private fun SourcePage(ui: ImporterUi, actions: ImporterActions) {
         OutlinedButton(actions::chooseFiles, Modifier.fillMaxWidth()) { Text("Choose files") }
     }
     TextButton({ options = !options }) { Text(if (options) "Hide options" else "Options") }
-    if (options) {
+    AnimatedVisibility(options) {
         SectionCard {
             Toggle(
                 "Detect new downloads", "Tells you when a browser download finishes. Never moves files by itself.",
@@ -136,7 +138,11 @@ private fun Group(group: ResultGroup, actions: ImporterActions, modifier: Modifi
             }
             TextButton({ actions.toggleGroup(group.id) }) { Text(if (group.expanded) "Hide" else "Show") }
         }
-        if (group.expanded) group.rows.forEach { ResultLine(it, actions) }
+        AnimatedVisibility(group.expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                group.rows.forEach { ResultLine(it, actions) }
+            }
+        }
     }
 }
 
@@ -282,9 +288,11 @@ private fun History(entry: ImportEntry, modifier: Modifier = Modifier) {
             color = toneColor(entry.tone),
             style = MaterialTheme.typography.labelLarge,
         )
-        if (open) {
-            entry.from?.let { Muted("From: $it") }
-            Muted("To: ${entry.to}")
+        AnimatedVisibility(open) {
+            Column {
+                entry.from?.let { Muted("From: $it") }
+                Muted("To: ${entry.to}")
+            }
         }
         entry.error?.let {
             Text("Error: $it", color = toneColor(Tone.BAD), style = MaterialTheme.typography.bodyMedium)

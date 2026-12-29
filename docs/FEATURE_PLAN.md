@@ -87,11 +87,13 @@ out, but its folders are not yet added to a library for you.
 
 ### Phase 4 (1.8.0): reach and extras
 
-- **LAN discovery and DLNA:** hold a Wi-Fi multicast lock while the server runs.
-- **Plugin starter pack:** Playback Reporting, Chapter Images, Intro Skipper (third-party repository).
-- **Cloudflare Tunnel,** optional, beside Tailscale, off by default, with a warning that it makes the
-  server public.
-- **Start on boot** (item 1 below, start-on-boot part). Stays last.
+- **LAN discovery** (built, not released): hold a Wi-Fi multicast lock while the server runs.
+- **DLNA:** dropped. Jellyfin apps find the server without it.
+- **Animations:** Material 3 Expressive motion for tab switches, predictive back, pages, sheets and
+  expanding cards and rows, respecting "Remove animations".
+- **Plugin starter pack:** Playback Reporting, Intro Skipper (third-party repository). Chapter images are
+  part of Jellyfin, so need no plugin.
+- **Start on boot** (item 1 below, start-on-boot part; built, not released).
 
 ### Charts
 
@@ -101,10 +103,7 @@ the limit as a line).
 
 ### Open questions
 
-- The server service is a `specialUse` foreground service. Can it be started on boot that way?
 - Heat guard: lower the bitrate, allow fewer streams, or refuse new transcodes?
-- Cloudflare Tunnel: an account and a domain, or only the temporary trycloudflare link?
-- Is the third-party Intro Skipper repository acceptable?
 - One release per phase, or one per feature?
 
 ## Order
@@ -114,7 +113,7 @@ The order the earlier items were first planned in. The phases above now set the 
 | Step | Feature | Size | Status |
 |---|---|---|---|
 | 0 | Make the app ours | small | Done, except moving data from Fishbowl |
-| 1 | Stay alive: start on boot, restart after a kill | medium | Not built |
+| 1 | Stay alive: start on boot, restart after a kill | medium | Start on boot built, not released; no periodic restart check |
 | 2 | Battery optimisation prompt | small | Not built |
 | 3 | Charging and heat rules | medium | Not built |
 | 4 | USB and SD drives: add and rescan | large | Not built |
@@ -141,11 +140,11 @@ backup format keep their old names. The media folder is `PocketfinMedia`.
 
 ## 1. Stay alive
 
-**Status:** not built. There is still no boot receiver.
+**Status:** start on boot is built, not released. The periodic restart check is not built.
 
 **Now:** `JellyfinServerService.java` returns `START_STICKY` and restarts the server after Android
-kills it. It holds a wake lock for 24 hours at a time. `RECEIVE_BOOT_COMPLETED` is declared, but
-there is no boot receiver. "Start on App Launch" works only when the app is opened.
+kills it. `BootReceiver.java` starts it after a restart and first unlock when "Start when the phone
+starts" is on and it was running.
 
 **Approach:** add a boot receiver that starts the service when a new "Start on boot" switch is on and
 the server was running before. Renew the wake lock while the server runs. Add a periodic check

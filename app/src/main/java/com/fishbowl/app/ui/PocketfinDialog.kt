@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
+import com.termux.R
 import io.github.waadarsh.expressivecharts.DonutChart
 import kotlin.math.roundToInt
 import io.github.waadarsh.expressivecharts.PieEntry
@@ -222,6 +223,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
         )
         dialog.window?.let { window ->
             window.setBackgroundDrawable(android.graphics.Color.TRANSPARENT.toDrawable())
+            window.setWindowAnimations(R.style.Animation_Pocketfin_Dialog)
             if (fullScreen) {
                 WindowCompat.setDecorFitsSystemWindows(window, false)
                 WindowCompat.getInsetsController(window, window.decorView).apply {

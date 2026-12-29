@@ -141,6 +141,7 @@ interface SettingsActions {
     fun resetJellyfin()
 
     fun openMovieImporter()
+    fun choosePlugins()
     fun setDetectDownloads(on: Boolean)
     fun setKeepScreenOn(on: Boolean)
     fun editTmdbKey()

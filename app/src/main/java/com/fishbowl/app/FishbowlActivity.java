@@ -1,5 +1,7 @@
 package com.fishbowl.app;
 
+import android.view.animation.PathInterpolator;
+import android.animation.ValueAnimator;
 import android.content.ActivityNotFoundException;
 import com.fishbowl.app.ui.SetupUi;
 import com.fishbowl.app.ui.VitalCard;
@@ -92,6 +94,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -623,9 +626,61 @@ public final class FishbowlActivity extends AppCompatActivity
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         @Override
         public void handleOnBackPressed() {
+            settleShownView(false);
             handleBack();
         }
+
+        @Override
+        public void handleOnBackProgressed(@NonNull BackEventCompat event) {
+            View shown = shownView();
+            if (shown == null || !ValueAnimator.areAnimatorsEnabled()) return;
+            float scale = 1f - 0.1f * event.getProgress();
+            shown.setScaleX(scale);
+            shown.setScaleY(scale);
+        }
+
+        @Override
+        public void handleOnBackCancelled() {
+            settleShownView(true);
+        }
     };
+
+    private View shownView() {
+        if (setupOverlayView != null && setupOverlayView.getVisibility() == View.VISIBLE) return setupOverlayView;
+        if (activeTab == 2) return cachedActivityView;
+        if (activeTab == 3) return cachedSettingsView;
+        if (activeTab == 4) return cachedLogsView;
+        return cachedHomeView;
+    }
+
+    /** Puts the page a back gesture shrank to full size again. */
+    private void settleShownView(boolean animate) {
+        View shown = shownView();
+        if (shown == null) return;
+        if (animate) {
+            shown.animate().scaleX(1f).scaleY(1f).setDuration(200).start();
+        } else {
+            shown.setScaleX(1f);
+            shown.setScaleY(1f);
+        }
+    }
+
+    private int animatedTab = 0;
+
+    /** Fades and lifts in the tab just chosen. Android skips this when "Remove animations" is on. */
+    private void animateTabIn() {
+        if (animatedTab == activeTab) return;
+        animatedTab = activeTab;
+        View shown = shownView();
+        if (shown == null) return;
+        shown.animate().cancel();
+        shown.setScaleX(1f);
+        shown.setScaleY(1f);
+        shown.setAlpha(0f);
+        shown.setTranslationY(32 * getResources().getDisplayMetrics().density);
+        shown.animate().alpha(1f).translationY(0f).setDuration(350)
+                .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start();
+    }
 
     private boolean setupShowing;
 
@@ -763,6 +818,7 @@ public final class FishbowlActivity extends AppCompatActivity
         if (cachedActivityView != null) cachedActivityView.setVisibility(activeTab == 2 ? View.VISIBLE : View.GONE);
         if (cachedSettingsView != null) cachedSettingsView.setVisibility(activeTab == 3 ? View.VISIBLE : View.GONE);
         if (cachedLogsView != null) cachedLogsView.setVisibility(activeTab == 4 ? View.VISIBLE : View.GONE);
+        animateTabIn();
 
         if (activeTab == 0) {
             refreshLanAddress();
@@ -2059,6 +2115,34 @@ public final class FishbowlActivity extends AppCompatActivity
                 Toast.makeText(this, ok ? "Storage buffers synced safely! Safe to unmount when idle." : "Storage sync completed.", Toast.LENGTH_SHORT).show();
             });
         }).start();
+    }
+
+    // -- Plugin starter pack -----------------------------------------------------
+
+    @Override
+    public void choosePlugins() {
+        PocketfinDialog d = new PocketfinDialog(this).title("Plugin starter pack")
+                .subtitle("Jellyfin downloads what you tick. It needs the server running and the internet.");
+        boolean[] ticked = new boolean[PluginStarter.PACK.length];
+        for (int i = 0; i < PluginStarter.PACK.length; i++) {
+            final int index = i;
+            d.toggle(PluginStarter.PACK[i].name, PluginStarter.PACK[i].detail, false, on -> ticked[index] = on);
+        }
+        com.fishbowl.app.ui.TextBlock result = d.text("Restart the server afterwards to load them.");
+        d.action("Install what is ticked", com.fishbowl.app.ui.ButtonKind.PRIMARY, () -> {
+            boolean[] chosen = ticked.clone();
+            result.setText("Asking Jellyfin...");
+            new Thread(() -> {
+                String report = PluginStarter.install(getApplicationContext(), chosen);
+                runOnUiThread(() -> result.setText(report));
+            }, "PluginStarterThread").start();
+        });
+        d.action("Enter the administrator password", () -> {
+            d.dismiss();
+            addAdminPassword();
+        });
+        d.button("Close");
+        d.show();
     }
 
     @Override

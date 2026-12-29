@@ -1,7 +1,6 @@
 package com.fishbowl.app.ui
 
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.runtime.key
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Notifications
@@ -9,7 +8,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Build
-import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.os.Build
 import android.view.View
@@ -93,11 +91,11 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
             ui.showUpdates = false
         }
     }
-    BackHandler(home.tab == 3 && ui.page != null) { ui.page = null }
+    val back = backGesture(home.tab == 3 && ui.page != null) { ui.page = null }
 
     Surface(modifier.fillMaxSize()) {
         // Each page keeps its own scroll position, starting at the top
-        key(ui.page) {
+        PageSwitch(ui.page, { if (it == null) 0 else 1 }, back) { page ->
             Box(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -109,7 +107,6 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
                     Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
                     verticalArrangement = Arrangement.spacedBy(Dimens.s),
                 ) {
-                    val page = ui.page
                     if (page == null) {
                         Root(ui, ::open)
                     } else {
@@ -428,6 +425,10 @@ private fun Library(ui: SettingsUi, actions: SettingsActions) {
     ui.drives.forEach { DriveCard(it, ui.syncing, actions) }
     Group {
         NavRow(null, "Media drives and storage", "Folders Jellyfin reads, internal and USB", actions::openMediaStorage)
+    }
+    Heading("Jellyfin plugins")
+    Group {
+        NavRow(null, "Plugin starter pack", "Playback Reporting and Intro Skipper, only the ones you tick", actions::choosePlugins)
     }
     Heading("Movie importer")
     Group {
