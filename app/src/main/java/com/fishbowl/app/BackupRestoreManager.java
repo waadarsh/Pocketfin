@@ -21,6 +21,7 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.file.Files;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -89,6 +90,10 @@ public final class BackupRestoreManager {
         void onError(String error);
     }
 
+    static final String LATEST_NAME = "FishBowl_Backup_Latest.zip";
+    /** Written before a reset or reinstall; not named like the others, so it is never pruned. */
+    static final String SAFETY_NAME = "FishBowl_BeforeReset.zip";
+
     private BackupRestoreManager() {}
 
     /**
@@ -150,6 +155,11 @@ public final class BackupRestoreManager {
      * Asynchronously creates a 1-tap export backup archive.
      */
     public static void exportBackup(Context context, BackupCallback callback) {
+        exportBackup(context, LATEST_NAME, callback);
+    }
+
+    /** As {@link #exportBackup}, under a name of its own; only the usual name replaces older backups. */
+    static void exportBackup(Context context, String fileName, BackupCallback callback) {
         EXECUTOR.execute(() -> {
             postProgress(callback, "Checking available storage...");
             long usableCache = context.getCacheDir().getUsableSpace();
@@ -213,8 +223,16 @@ public final class BackupRestoreManager {
                             verifySqliteIntegrity(db);
                         }
                     }
+                    totalCount += stageDatabases(jfDataDir, stagingJfData, itemsArray);
                     totalCount += stageConfigDir(jfDataDir, stagingJfData, "jellyfin_data", itemsArray);
                 }
+
+                // The libraries and their folders, and what plugins were told
+                File jellyfinDir = new File(homeDir, ".local/share/jellyfin");
+                totalCount += stageTree(new File(jellyfinDir, "root"),
+                        new File(stagingDir, "jellyfin_root"), "jellyfin_root", itemsArray);
+                totalCount += stageTree(new File(jellyfinDir, "plugins/configurations"),
+                        new File(stagingDir, "jellyfin_plugins"), "jellyfin_plugins", itemsArray);
 
                 // 3. Create Metadata Manifest with dynamic application version info
                 String appVersion = com.termux.BuildConfig.VERSION_NAME;
@@ -254,10 +272,10 @@ public final class BackupRestoreManager {
                 verifyGeneratedBackupZip(tempZipFile);
 
                 // 6. Atomically promote the verified temporary backup to final location
-                File finalZipFile = new File(destDir, "FishBowl_Backup_Latest.zip");
+                File finalZipFile = new File(destDir, fileName);
                 boolean replaced = false;
                 try {
-                    java.nio.file.Files.move(
+                    Files.move(
                             tempZipFile.toPath(),
                             finalZipFile.toPath(),
                             java.nio.file.StandardCopyOption.ATOMIC_MOVE,
@@ -266,7 +284,7 @@ public final class BackupRestoreManager {
                     replaced = true;
                 } catch (Throwable moveEx) {
                     try {
-                        java.nio.file.Files.move(
+                        Files.move(
                                 tempZipFile.toPath(),
                                 finalZipFile.toPath(),
                                 java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -283,7 +301,7 @@ public final class BackupRestoreManager {
                 }
 
                 // 7. Prune older Fishbowl backups safely only after replacement success
-                pruneOldBackups(destDir, 1);
+                if (LATEST_NAME.equals(fileName)) pruneOldBackups(destDir, 1);
 
                 // Flush file blocks to disk
                 flushDisk();
@@ -422,7 +440,9 @@ public final class BackupRestoreManager {
 
         for (File f : files) {
             String nameLower = f.getName().toLowerCase(Locale.ROOT);
-            if (IGNORED_NAMES.contains(nameLower)) continue;
+            if (IGNORED_NAMES.contains(nameLower) || Files.isSymbolicLink(f.toPath())) continue;
+            // Databases are copied by stageDatabases, which holds off writes meanwhile
+            if (relativeParent.equals("jellyfin_data") && nameLower.contains(".db")) continue;
 
             if (f.isDirectory()) {
                 File subDest = new File(dest, f.getName());
@@ -457,6 +477,88 @@ public final class BackupRestoreManager {
             }
         }
         return count;
+    }
+
+    /** Every file under a folder, leaving links and what they point to alone. */
+    static int stageTree(File source, File dest, String relativeParent, org.json.JSONArray itemsArray)
+            throws Exception {
+        File[] files = source.listFiles();
+        if (files == null) return 0;
+        int count = 0;
+        for (File f : files) {
+            if (Files.isSymbolicLink(f.toPath())) continue;
+            File target = new File(dest, f.getName());
+            String path = relativeParent + "/" + f.getName();
+            if (f.isDirectory()) {
+                count += stageTree(f, target, path, itemsArray);
+            } else {
+                copyFile(f, target);
+                count++;
+                if (itemsArray != null) addItem(itemsArray, path, target, "library");
+            }
+        }
+        return count;
+    }
+
+    private static void addItem(org.json.JSONArray items, String path, File file, String component)
+            throws Exception {
+        JSONObject item = new JSONObject();
+        item.put("path", path);
+        item.put("size", file.length());
+        item.put("sha256", computeSHA256(file));
+        item.put("component", component);
+        items.put(item);
+    }
+
+    /** Copies each database and its journal while holding its write lock, so the pair matches. */
+    private static int stageDatabases(File dataDir, File dest, org.json.JSONArray itemsArray) throws Exception {
+        File[] databases = dataDir.listFiles((d, name) -> name.endsWith(".db"));
+        if (databases == null) return 0;
+        int count = 0;
+        for (File db : databases) {
+            SQLiteDatabase lock = lockForCopy(db);
+            try {
+                for (File file : new File[] {db, new File(db.getPath() + "-wal")}) {
+                    if (!file.isFile()) continue;
+                    File target = new File(dest, file.getName());
+                    copyFile(file, target);
+                    addItem(itemsArray, "jellyfin_data/" + file.getName(), target, "database");
+                    count++;
+                }
+            } finally {
+                if (lock != null) {
+                    lock.endTransaction();
+                    lock.close();
+                }
+            }
+        }
+        return count;
+    }
+
+    private static SQLiteDatabase lockForCopy(File db) throws Exception {
+        // The handler does nothing: Android's own deletes a database it takes to be corrupt
+        SQLiteDatabase open = SQLiteDatabase.openDatabase(db.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+                        | SQLiteDatabase.NO_LOCALIZED_COLLATORS, corrupt -> {});
+        if (open == null) return null; // unit tests have no SQLite
+        for (int attempt = 1; ; attempt++) {
+            try {
+                open.beginTransactionNonExclusive();
+                return open;
+            } catch (android.database.SQLException e) {
+                if (attempt == 5) {
+                    open.close();
+                    throw new java.io.IOException("Jellyfin is busy writing. Try again, or stop the server first.");
+                }
+            }
+        }
+    }
+
+    /** Puts the library definitions in place of the current ones. Links are removed, never followed. */
+    static int replaceTree(File staged, File live) throws Exception {
+        if (!staged.isDirectory()) return 0; // a backup from before these were saved
+        if (!JellyfinReset.delete(live)) throw new java.io.IOException("Could not clear " + live);
+        return stageTree(staged, live, "", null);
     }
 
     /**
@@ -514,11 +616,9 @@ public final class BackupRestoreManager {
 
                 // 3. Quiesce services before touching live data
                 postProgress(callback, "Quiescing active services...");
-                try {
-                    JellyfinController jc = JellyfinController.getInstance();
-                    if (jc != null) jc.stop();
-                } catch (Throwable t) {
-                    Log.w(TAG, "Service quiesce note: " + t.getMessage());
+                JellyfinController jc = JellyfinController.getInstance();
+                if (jc != null && !jc.stopAndWaitForExit()) {
+                    throw new java.io.IOException("The server did not stop, so nothing was changed.");
                 }
 
                 // 4. Create Pre-Restore Snapshot for automatic rollback on error
@@ -536,6 +636,11 @@ public final class BackupRestoreManager {
                 if (liveJfData.exists() && liveJfData.isDirectory()) {
                     copyDirectory(liveJfData, new File(snapshotDir, "jellyfin_data"));
                 }
+                File liveJellyfin = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+                File liveRoot = new File(liveJellyfin, "root");
+                File livePluginSettings = new File(liveJellyfin, "plugins/configurations");
+                stageTree(liveRoot, new File(snapshotDir, "jellyfin_root"), "", null);
+                stageTree(livePluginSettings, new File(snapshotDir, "jellyfin_plugins"), "", null);
                 snapshotCreated = true;
 
                 // 5. Restore SharedPreferences
@@ -572,26 +677,12 @@ public final class BackupRestoreManager {
                     File targetJfData = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
                     if (!targetJfData.exists()) targetJfData.mkdirs();
 
-                    // WAL/SHM coordination: check if incoming backup has WAL/SHM files
-                    boolean backupHasWal = false;
-                    File[] stagedFiles = stagingJfData.listFiles();
-                    if (stagedFiles != null) {
-                        for (File sf : stagedFiles) {
-                            if (sf.getName().endsWith("-wal") || sf.getName().endsWith("-shm")) {
-                                backupHasWal = true;
-                                break;
-                            }
-                        }
-                    }
-                    // If backup does NOT include WAL/SHM, delete stale target WAL/SHM to avoid replay corruption
-                    if (!backupHasWal) {
-                        File[] liveFiles = targetJfData.listFiles();
-                        if (liveFiles != null) {
-                            for (File lf : liveFiles) {
-                                if (lf.getName().endsWith("-wal") || lf.getName().endsWith("-shm")) {
-                                    lf.delete();
-                                }
-                            }
+                    // A journal left beside a replaced database would be replayed into it
+                    File[] incoming = stagingJfData.listFiles((d, name) -> name.endsWith(".db"));
+                    if (incoming != null) {
+                        for (File db : incoming) {
+                            new File(targetJfData, db.getName() + "-wal").delete();
+                            new File(targetJfData, db.getName() + "-shm").delete();
                         }
                     }
 
@@ -606,6 +697,14 @@ public final class BackupRestoreManager {
                         }
                     }
                 }
+
+                postProgress(callback, "Restoring libraries...");
+                configCount += replaceTree(new File(stagingDir, "jellyfin_root"), liveRoot);
+                File stagedPluginSettings = new File(stagingDir, "jellyfin_plugins");
+                if (stagedPluginSettings.isDirectory()) {
+                    configCount += copyDirectory(stagedPluginSettings, livePluginSettings);
+                }
+                JellyfinReset.setPending(context, false);
 
                 // 7. POSIX block sync
                 flushDisk();
@@ -632,6 +731,12 @@ public final class BackupRestoreManager {
                         File snapJfData = new File(snapshotDir, "jellyfin_data");
                         if (snapJfData.exists()) {
                             copyDirectory(snapJfData, new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data"));
+                        }
+                        File liveJellyfinDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+                        replaceTree(new File(snapshotDir, "jellyfin_root"), new File(liveJellyfinDir, "root"));
+                        File snapPluginSettings = new File(snapshotDir, "jellyfin_plugins");
+                        if (snapPluginSettings.exists()) {
+                            copyDirectory(snapPluginSettings, new File(liveJellyfinDir, "plugins/configurations"));
                         }
                         flushDisk();
                         Log.i(TAG, "Successfully rolled back to pre-restore snapshot.");
@@ -686,7 +791,9 @@ public final class BackupRestoreManager {
         if (dbFile == null || !dbFile.exists() || dbFile.length() == 0) return;
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+            // The handler does nothing: Android's own deletes a database it takes to be corrupt
+            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY,
+                    corrupt -> {});
             if (db == null) return; // SQLiteDatabase provider stubbed/unavailable in unit test environment
             try (Cursor c = db.rawQuery("PRAGMA integrity_check;", null)) {
                 if (c != null && c.moveToFirst()) {

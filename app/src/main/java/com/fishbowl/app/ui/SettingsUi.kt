@@ -31,6 +31,8 @@ data class Permissions(
     val powerRules: Boolean,
 )
 
+data class MissingFolder(val library: String, val path: String)
+
 data class Account(val name: String, val admin: Boolean, val hasPassword: Boolean)
 
 data class ServerVersion(val id: String, val name: String, val version: String, val notes: String, val badge: String)
@@ -74,6 +76,9 @@ class SettingsUi {
     var updateButton by mutableStateOf<String?>(null)
     var forceDownloadButton by mutableStateOf<String?>(null)
     var versions by mutableStateOf(emptyList<ServerVersion>())
+
+    /** Library folders that are not on this phone. */
+    var missingFolders by mutableStateOf(emptyList<MissingFolder>())
 
     var backupStatus by mutableStateOf("")
     var backupFolder by mutableStateOf("")
@@ -128,6 +133,7 @@ interface SettingsActions {
     fun forceDownload()
     fun showCompatibility()
 
+    fun replaceFolder(path: String)
     fun exportBackup()
     fun restoreBackup()
     fun resetJellyfin()

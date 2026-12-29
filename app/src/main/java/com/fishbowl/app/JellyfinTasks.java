@@ -96,6 +96,21 @@ final class JellyfinTasks {
         }
     }
 
+    /** Starts or stops the library scan. Returns false if the server could not be asked. */
+    boolean setScan(Context context, boolean run) {
+        try {
+            for (Task task : parse(call(context, "GET", "/ScheduledTasks"))) {
+                if ("RefreshLibrary".equals(task.key) && task.running != run) {
+                    call(context, run ? "POST" : "DELETE", "/ScheduledTasks/Running/" + task.id);
+                }
+            }
+            return true;
+        } catch (IOException | JSONException e) {
+            Log.w(TAG, "Could not manage the library scan: " + e.getMessage());
+            return false;
+        }
+    }
+
     private String call(Context context, String method, String path) throws IOException, JSONException {
         if (token == null) signIn(context);
         HttpURLConnection connection = open(method, path, CLIENT + ", Token=\"" + token + "\"");

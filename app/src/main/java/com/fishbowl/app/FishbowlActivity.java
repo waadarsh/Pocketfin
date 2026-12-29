@@ -285,6 +285,10 @@ public final class FishbowlActivity extends AppCompatActivity
 
     // Backup & Restore References
     private ActivityResultLauncher<Intent> restoreFilePickerLauncher;
+    private ActivityResultLauncher<Intent> saveCopyLauncher;
+    private ActivityResultLauncher<Intent> folderPickerLauncher;
+    private File fileToCopy;
+    private String folderToReplace;
 
     // Cached Tab Views to prevent recreation and crashes on tab click (4 Destinations + Logs)
     private View cachedHomeView;
@@ -419,6 +423,18 @@ public final class FishbowlActivity extends AppCompatActivity
         controller = JellyfinController.getInstance();
         controller.setContext(getApplicationContext());
 
+        saveCopyLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        saveCopyTo(result.getData().getData());
+                    }
+                });
+        folderPickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        useFolder(result.getData().getData());
+                    }
+                });
         restoreFilePickerLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -2043,7 +2059,10 @@ public final class FishbowlActivity extends AppCompatActivity
         if (section == SettingsSection.REMOTE) refreshRemoteAccess();
         else if (section == SettingsSection.PERMISSIONS) refreshPermissionsUI();
         else if (section == SettingsSection.SECURITY) refreshSecurityUsersUI();
-        else if (section == SettingsSection.BACKUP) updateBackupStatusUI();
+        else if (section == SettingsSection.BACKUP) {
+            updateBackupStatusUI();
+            refreshMissingFolders();
+        }
         else if (section == SettingsSection.UPDATES) refreshChangelog();
     }
 
@@ -2399,23 +2418,26 @@ public final class FishbowlActivity extends AppCompatActivity
         d.text("Deletes all Jellyfin accounts and passwords, server settings, library setup, watch history, "
                 + "plugins and the automatic database copies. The server is stopped first.\n\n"
                 + "Kept: your video and music files, backups you exported, and Pocketfin's own settings.\n\n"
-                + "To be able to go back, export a backup first.");
+                + "A backup is saved to Download/" + BackupRestoreManager.BACKUP_DIR_NAME + " first.");
         d.button("Cancel");
-        d.button("Reset", ButtonKind.DANGER, () -> AppLock.confirm(this, "Reset Jellyfin", () -> {
-            Toast.makeText(this, "Resetting Jellyfin...", Toast.LENGTH_SHORT).show();
-            triggerServerAction(JellyfinServerService.ACTION_STOP_ALL);
-            controller.resetJellyfin(this, error -> runOnUiThread(() -> {
-                if (error == null) {
-                    // The web page would otherwise keep signing in as the deleted account
-                    android.webkit.WebStorage.getInstance().deleteAllData();
-                    android.webkit.CookieManager.getInstance().removeAllCookies(null);
-                }
-                Toast.makeText(this, error != null ? error
-                        : "Jellyfin was reset. Start the server, then open Jellyfin to set it up.",
-                        Toast.LENGTH_LONG).show();
-            }));
-        }));
+        d.button("Reset", ButtonKind.DANGER, () -> AppLock.confirm(this, "Reset Jellyfin",
+                () -> backUpThen("Reset without a backup", this::resetNow)));
         d.show();
+    }
+
+    private void resetNow() {
+        Toast.makeText(this, "Resetting Jellyfin...", Toast.LENGTH_SHORT).show();
+        triggerServerAction(JellyfinServerService.ACTION_STOP_ALL);
+        controller.resetJellyfin(this, error -> runOnUiThread(() -> {
+            if (error == null) {
+                // The web page would otherwise keep signing in as the deleted account
+                android.webkit.WebStorage.getInstance().deleteAllData();
+                android.webkit.CookieManager.getInstance().removeAllCookies(null);
+            }
+            Toast.makeText(this, error != null ? error
+                    : "Jellyfin was reset. Start the server, then open Jellyfin to set it up.",
+                    Toast.LENGTH_LONG).show();
+        }));
     }
 
     @Override
@@ -2779,7 +2801,96 @@ public final class FishbowlActivity extends AppCompatActivity
                 + "Path: " + backupFile.getAbsolutePath());
         // Sharing leaves this dialog open behind the share sheet, as before
         d.action("Share or send", () -> BackupRestoreManager.shareBackupFile(this, backupFile));
+        d.action("Save a copy to a folder or drive", () -> {
+            fileToCopy = backupFile;
+            saveCopyLauncher.launch(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, backupFile.getName()));
+        });
         d.button("Done", ButtonKind.PRIMARY).show();
+    }
+
+    private void saveCopyTo(Uri target) {
+        File source = fileToCopy;
+        if (source == null || target == null) return;
+        new Thread(() -> {
+            String message = "Backup copied.";
+            try (java.io.InputStream in = new java.io.FileInputStream(source);
+                 java.io.OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            } catch (Exception e) {
+                message = "Could not copy the backup: " + e.getMessage();
+            }
+            String shown = message;
+            runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
+        }, "BackupCopy").start();
+    }
+
+    /** Saves a backup and then runs {@code then}; if the backup fails, asks before going on. */
+    private void backUpThen(String goOn, Runnable then) {
+        PocketfinDialog progress = new PocketfinDialog(this).title("Saving a backup first").cancelable(false);
+        progress.loading();
+        TextBlock text = progress.text("Preparing...");
+        progress.show();
+        BackupRestoreManager.exportBackup(this, BackupRestoreManager.SAFETY_NAME,
+                new BackupRestoreManager.BackupCallback() {
+                    @Override
+                    public void onProgress(String message) {
+                        text.setText(message);
+                    }
+
+                    @Override
+                    public void onSuccess(File file, long bytes, int items) {
+                        progress.dismiss();
+                        updateBackupStatusUI();
+                        then.run();
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        progress.dismiss();
+                        PocketfinDialog d = new PocketfinDialog(FishbowlActivity.this).title("No backup was saved");
+                        d.text(error);
+                        d.button("Cancel");
+                        d.button(goOn, ButtonKind.DANGER, then);
+                        d.show();
+                    }
+                });
+    }
+
+    private void refreshMissingFolders() {
+        new Thread(() -> {
+            List<com.fishbowl.app.ui.MissingFolder> missing = new ArrayList<>();
+            for (LibraryFolders.Folder folder : LibraryFolders.missing(LibraryFolders.ofThisPhone())) {
+                missing.add(new com.fishbowl.app.ui.MissingFolder(folder.library, folder.path));
+            }
+            runOnUiThread(() -> settingsUi.setMissingFolders(missing));
+        }, "LibraryFolders").start();
+    }
+
+    @Override
+    public void replaceFolder(String path) {
+        folderToReplace = path;
+        folderPickerLauncher.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+    }
+
+    private void useFolder(Uri tree) {
+        String from = folderToReplace;
+        String to = StorageDriveHelper.resolveTreeUriToPath(this, tree);
+        if (from == null || to == null || !new File(to).isDirectory()) {
+            Toast.makeText(this, "That folder cannot be used by the server.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            LibraryFolders.replace(LibraryFolders.ofThisPhone(), from, to);
+            Toast.makeText(this, "Folder changed. Restart the server, then scan the library in Jellyfin.",
+                    Toast.LENGTH_LONG).show();
+        } catch (java.io.IOException e) {
+            Toast.makeText(this, "Could not change the folder: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        refreshMissingFolders();
     }
 
     private void showRestoreOptionsDialog() {
@@ -2882,18 +2993,14 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     private void showRestoreSuccessModal(int prefsCount, int configsCount) {
-        PocketfinDialog d = new PocketfinDialog(this).title("Configuration restored");
-        d.text("Restored configuration files:\n\n"
-                + "\u2022 Preferences: " + prefsCount + " files\n"
-                + "\u2022 Service configs: " + configsCount + " files\n\n"
-                + "Restart the server so it reloads the restored settings and credentials.");
-        d.button("Restart server now", ButtonKind.PRIMARY, () -> {
-            triggerServerAction(JellyfinServerService.ACTION_STOP_ALL);
-            mainHandler.postDelayed(() -> triggerServerAction(JellyfinServerService.ACTION_START_ALL), 1000);
-            Toast.makeText(this, "Restarting all services...", Toast.LENGTH_SHORT).show();
-            mainHandler.postDelayed(() -> {
-                updateBackupStatusUI();
-            }, 1200);
+        PocketfinDialog d = new PocketfinDialog(this).title("Restored").cancelable(false);
+        d.text("Settings files: " + prefsCount + "\nServer files: " + configsCount + "\n\n"
+                + "Close Pocketfin and open it again, then start the server. If a library folder is not on "
+                + "this phone, Settings, Library and storage lists it.");
+        d.button("Close Pocketfin", ButtonKind.PRIMARY, () -> {
+            finishAffinity();
+            // Its saved settings are still in memory and would overwrite the restored files
+            android.os.Process.killProcess(android.os.Process.myPid());
         });
         d.show();
     }
@@ -3475,10 +3582,11 @@ public final class FishbowlActivity extends AppCompatActivity
         PocketfinDialog d = new PocketfinDialog(this).title("Reinstall Pocketfin runtime?").subtitle("Fresh copy of the runtime files");
         d.text("This unpacks a fresh copy of the Pocketfin and FFmpeg runtime files.\n\nYour media libraries, user accounts, database and settings are NOT deleted.");
         d.button("Cancel");
-        d.button("Reinstall", ButtonKind.PRIMARY, () -> AppLock.confirm(this, "Reinstall runtime", () -> {
-            Toast.makeText(this, "Beginning clean runtime extraction...", Toast.LENGTH_SHORT).show();
-            controller.reinstallRuntime(this);
-        }));
+        d.button("Reinstall", ButtonKind.PRIMARY, () -> AppLock.confirm(this, "Reinstall runtime",
+                () -> backUpThen("Reinstall without a backup", () -> {
+                    Toast.makeText(this, "Beginning clean runtime extraction...", Toast.LENGTH_SHORT).show();
+                    controller.reinstallRuntime(this);
+                })));
         d.show();
     }
 

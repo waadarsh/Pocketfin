@@ -410,6 +410,15 @@ private fun Playback(ui: SettingsUi, actions: SettingsActions) {
 
 @Composable
 private fun Library(ui: SettingsUi, actions: SettingsActions) {
+    if (ui.missingFolders.isNotEmpty()) {
+        Heading("Folders not found")
+        Secondary("If the drive is only unplugged, plug it in. Otherwise choose where the folder is now.")
+        Group {
+            ui.missingFolders.forEach { folder ->
+                NavRow(null, folder.library, folder.path, onClick = { actions.replaceFolder(folder.path) })
+            }
+        }
+    }
     StorageCard(ui, actions)
     ui.drives.forEach { DriveCard(it, ui.syncing, actions) }
     Group {

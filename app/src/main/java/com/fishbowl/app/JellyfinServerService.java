@@ -70,6 +70,7 @@ public class JellyfinServerService extends Service implements JellyfinController
     private static final long HEALTH_CHECK_MS = 60_000L;
     private HealthAlerts healthAlerts;
     private PowerRules powerRules;
+    private DriveWatcher driveWatcher;
     private final Runnable healthCheck = new Runnable() {
         @Override
         public void run() {
@@ -109,6 +110,9 @@ public class JellyfinServerService extends Service implements JellyfinController
         powerRules = new PowerRules(this,
                 () -> controller.getState() == JellyfinController.State.RUNNING);
         powerRules.start();
+        driveWatcher = new DriveWatcher(this,
+                () -> controller.getState() == JellyfinController.State.RUNNING);
+        driveWatcher.start();
         acquireLocks();
         PasswordResetManager.getInstance(getApplicationContext()).startMonitoring();
         promoteToForeground(buildNotification("Jellyfin Server", "Starting...", false));
@@ -209,6 +213,7 @@ public class JellyfinServerService extends Service implements JellyfinController
 
     @Override
     public void onDestroy() {
+        if (driveWatcher != null) driveWatcher.stop();
         controller.removeListener(this);
         lockHandler.removeCallbacks(healthCheck);
         powerRules.stop();

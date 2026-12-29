@@ -726,6 +726,25 @@ public class JellyfinController {
         });
     }
 
+    /** Stops the server and waits until it has gone. Not for the main thread. False if it would not stop. */
+    boolean stopAndWaitForExit() {
+        try {
+            return executor.submit(() -> {
+                synchronized (JellyfinController.this) {
+                    stopRequested = true;
+                }
+                stopAndWait();
+                ServerPrograms.killLeftoverServer();
+                return !isProcessActive() && !isHealthy();
+            }).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return false;
+        }
+    }
+
     public interface ResetCallback {
         /** Called off the main thread; error is null when Jellyfin was reset. */
         void onReset(String error);
