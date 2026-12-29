@@ -21,6 +21,10 @@ class ActivityUi {
     var emptyText by mutableStateOf("")
     var status by mutableStateOf("")
 
+    /** Errors and warnings among the latest lines, whatever the filter shows. */
+    var errors by mutableIntStateOf(0)
+    var warnings by mutableIntStateOf(0)
+
     /** Raised to ask the log to jump to its newest line. */
     var jump by mutableIntStateOf(0)
 }

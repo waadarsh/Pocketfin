@@ -1,5 +1,7 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.SliderDefaults
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -304,12 +306,20 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
             )
             is SliderBlock -> Column(modifier.fillMaxWidth()) {
                 Text(block.format(block.value.toFloat()), style = MaterialTheme.typography.titleLargeEmphasized)
+                val slider = rememberSliderState(block.value.toFloat(), 0, block.min.toFloat()..block.max.toFloat())
                 Slider(
-                    value = block.value.toFloat(),
-                    onValueChange = { block.value = it.roundToInt() },
+                    slider,
+                    onValueChange = {
+                        slider.value = it
+                        block.value = it.roundToInt()
+                    },
                     onValueChangeFinished = { block.onPick(block.value) },
-                    valueRange = block.min.toFloat()..block.max.toFloat(),
+                    track = { SliderDefaults.Track(it, drawStopIndicator = null) },
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(block.format(block.min.toFloat()), style = MaterialTheme.typography.labelSmall)
+                    Text(block.format(block.max.toFloat()), style = MaterialTheme.typography.labelSmall)
+                }
             }
             is FieldBlock -> if (block.visible) OutlinedTextField(
                 value = block.value,

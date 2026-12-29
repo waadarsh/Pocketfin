@@ -527,7 +527,7 @@ public final class FishbowlActivity extends AppCompatActivity
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
             getIntent().removeExtra(EXTRA_SHOW_UPDATES);
             settingsUi.setShowUpdates(true);
-            selectTab(2);
+            selectTab(3);
         }
         healthHandler.removeCallbacks(healthPollRunnable);
         healthHandler.post(healthPollRunnable);
@@ -711,12 +711,14 @@ public final class FishbowlActivity extends AppCompatActivity
         contentContainer.addView(cachedLogsView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // The bar floats over the tabs, which scroll underneath it
+        contentContainer.addView(HomeViews.navigationBar(this, homeUi, this), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
         // Dedicated Full-Screen Setup / Loading Overlay (placed on top of tabs)
         setupOverlayView = buildSetupOverlay();
         contentContainer.addView(setupOverlayView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        rootLayout.addView(HomeViews.navigationBar(this, homeUi, this));
 
         // Initial tab render
         renderActiveTab();
@@ -972,6 +974,10 @@ public final class FishbowlActivity extends AppCompatActivity
         if (activeTab != tabIndex) {
             activeTab = tabIndex;
             renderActiveTab();
+        } else {
+            // Tapping the open tab again goes back to its first page
+            homeUi.setConnectOpen(false);
+            settingsUi.setPage(null);
         }
     }
 
@@ -1844,11 +1850,6 @@ public final class FishbowlActivity extends AppCompatActivity
             level = LogLevel.DEBUG;
         }
 
-        LogFilter filter = activityUi.getFilter();
-        if (filter == LogFilter.ERROR && level != LogLevel.ERROR) return;
-        if (filter == LogFilter.WARNING && level != LogLevel.WARNING && level != LogLevel.ERROR) return;
-        if (filter == LogFilter.INFO && level != LogLevel.INFO) return;
-
         // Clean up redundant Microsoft/Emby namespaces in line
         String cleanLine = line.replace("Microsoft.Hosting.Lifetime: ", "")
                 .replace("Jellyfin.Server.Implementations.ApplicationHost: ", "App: ")
@@ -1888,7 +1889,20 @@ public final class FishbowlActivity extends AppCompatActivity
             }
         }
 
-        String filter = activityUi.getFilter().getLabel();
+        int errors = 0;
+        int warnings = 0;
+        for (LogLine line : out) {
+            if (line.getLevel() == LogLevel.ERROR) errors++;
+            else if (line.getLevel() == LogLevel.WARNING) warnings++;
+        }
+        activityUi.setErrors(errors);
+        activityUi.setWarnings(warnings);
+        LogFilter chosen = activityUi.getFilter();
+        out.removeIf(line -> (chosen == LogFilter.ERROR && line.getLevel() != LogLevel.ERROR)
+                || (chosen == LogFilter.WARNING && line.getLevel() != LogLevel.WARNING && line.getLevel() != LogLevel.ERROR)
+                || (chosen == LogFilter.INFO && line.getLevel() != LogLevel.INFO));
+
+        String filter = chosen.getLabel();
         activityUi.setLines(out);
         activityUi.setEmptyText("No Jellyfin logs recorded for the filter: " + filter);
         activityUi.setStatus(out.size() + " lines (" + filter + ") \u2022 Auto-scroll "

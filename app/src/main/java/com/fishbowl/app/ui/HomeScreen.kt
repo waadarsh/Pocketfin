@@ -1,5 +1,14 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.activity.compose.BackHandler
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.Goal
 import io.github.waadarsh.expressivecharts.LineChart
@@ -16,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -51,8 +59,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,57 +87,135 @@ object HomeViews {
 
     @JvmStatic
     fun navigationBar(context: Context, ui: HomeUi, actions: HomeActions): View = ComposeView(context).apply {
-        setContent { PocketfinTheme(ui.dark) { PocketfinNavBar(ui, actions) } }
+        setContent { PocketfinTheme(ui.dark) { FloatingBar(ui, actions) } }
     }
 }
 
+/**
+ * The destinations in a pill, with Open Jellyfin in a round button beside it. It floats over
+ * the page, which scrolls underneath.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PocketfinNavBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
+private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
     if (!ui.navVisible) return
     val items = listOf(
         Triple(0, R.drawable.ic_home, "Home"),
         Triple(2, R.drawable.ic_activity, "Activity"),
         Triple(3, R.drawable.ic_settings, "Settings"),
     )
-    NavigationBar(modifier) {
-        items.forEach { (tab, icon, label) ->
-            NavigationBarItem(
-                selected = ui.tab == tab,
-                onClick = { actions.selectTab(tab) },
-                icon = { Icon(painterResource(icon), contentDescription = null, Modifier.size(Dimens.icon)) },
-                label = { Text(label) },
-            )
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().navigationBarsPadding().padding(Dimens.s),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            Modifier.weight(1f, fill = false),
+            shape = CircleShape,
+            color = scheme.surfaceContainerHighest,
+            shadowElevation = Dimens.barShadow,
+        ) {
+            Row(
+                Modifier.height(Dimens.barHeight).padding(horizontal = Dimens.xs).animateContentSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { (tab, icon, label) ->
+                    val selected = ui.tab == tab
+                    Surface(
+                        selected = selected,
+                        onClick = { actions.selectTab(tab) },
+                        modifier = Modifier.semantics { role = Role.Tab },
+                        shape = CircleShape,
+                        color = if (selected) scheme.secondaryContainer else Color.Transparent,
+                        contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                    ) {
+                        Row(Modifier.height(Dimens.barItem).padding(horizontal = Dimens.m), verticalAlignment = Alignment.CenterVertically) {
+                            if (selected) Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(Dimens.icon))
+                            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        // Dimmed while the server is not ready; a tap then goes Home, where Start is
+        val ready = ui.openVisible && ui.openReady
+        Surface(
+            onClick = { if (ready) actions.openJellyfin() else actions.selectTab(0) },
+            shape = CircleShape,
+            color = if (ready) scheme.primary else scheme.surfaceContainerHighest,
+            contentColor = if (ready) scheme.onPrimary else scheme.outline,
+            shadowElevation = Dimens.barShadow,
+        ) {
+            Box(Modifier.size(Dimens.barHeight), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    if (ready) "Open Jellyfin" else "Jellyfin is not running",
+                    Modifier.size(Dimens.statusGlyph),
+                )
+            }
         }
     }
 }
 
 @Composable
+internal fun BarClearance() {
+    Spacer(Modifier.navigationBarsPadding().height(Dimens.barClearance))
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
+    BackHandler(ui.tab == 0 && ui.connectOpen) { ui.connectOpen = false }
     Surface(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
-                verticalArrangement = Arrangement.spacedBy(Dimens.m),
+        key(ui.connectOpen) {
+            Box(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .statusBarsPadding()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Header(ui.version)
-                ui.passwordReset?.let { PasswordResetCard(it, actions) }
-                StatusCard(ui)
-                ui.startup?.let { StartupCard(it) }
-                ui.error?.let { ErrorCard(it, actions) }
-                ServerButtons(ui, actions)
-                if (ui.batteryPrompt) BatteryCard(actions)
-                VitalsSection(ui.vitals)
-                if (ui.vitals.isNotEmpty()) ui.temperatures?.let { TemperatureCard(it) }
-                ConnectCard(ui, actions)
-                Tools(actions)
+                Column(
+                    Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.s),
+                ) {
+                    if (ui.connectOpen) ConnectPage(ui, actions) else Dashboard(ui, actions)
+                    BarClearance()
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions) {
+    Header(ui.version)
+    ui.passwordReset?.let { PasswordResetCard(it, actions) }
+    StatusCard(ui, actions)
+    ui.startup?.let { StartupCard(it) }
+    ui.error?.let { ErrorCard(it, actions) }
+    if (ui.batteryPrompt) BatteryCard(actions)
+    VitalsSection(ui.vitals)
+    if (ui.vitals.isNotEmpty()) ui.temperatures?.let { TemperatureCard(it) }
+    val address = reachable(ui).let { all -> all.firstOrNull { it.label.startsWith("Wi") } ?: all.firstOrNull() }
+    Group {
+        NavRow(
+            Icons.Filled.Share, "Connect another device", address?.value ?: "Addresses and account",
+            onClick = { ui.connectOpen = true },
+        )
+    }
+}
+
+/** 192.0.0.x is the phone's own stand-in address on mobile data; no other device can reach it. */
+private fun reachable(ui: HomeUi) = ui.endpoints.filterNot { it.value.startsWith("192.0.0.") }
+
+@Composable
+private fun ColumnScope.ConnectPage(ui: HomeUi, actions: HomeActions) {
+    PageTitle("Connect a device") { ui.connectOpen = false }
+    SectionCard {
+        reachable(ui).forEach { EndpointRow(it, actions) }
+        ui.account?.let { EndpointRow(it, actions) }
     }
 }
 
@@ -164,12 +248,8 @@ private fun BatteryCard(actions: HomeActions, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-            Text("Android may stop the server", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Let Pocketfin run without battery optimisation so it stays up in the background.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        Row(Modifier.padding(Dimens.l), verticalAlignment = Alignment.CenterVertically) {
+            Text("Android may stop the server", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Button(onClick = actions::grantBattery) { Text("Allow") }
         }
     }
@@ -198,7 +278,7 @@ private fun Header(version: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusCard(ui: HomeUi, modifier: Modifier = Modifier) {
+private fun StatusCard(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
         when (ui.status) {
@@ -220,7 +300,8 @@ private fun StatusCard(ui: HomeUi, modifier: Modifier = Modifier) {
         },
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Row(Modifier.padding(Dimens.xl), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(ui.status, label = "badge") { status ->
                 when (status) {
                     ServerStatus.STARTING, ServerStatus.STOPPING ->
@@ -247,6 +328,8 @@ private fun StatusCard(ui: HomeUi, modifier: Modifier = Modifier) {
                 )
             }
         }
+        ServerButtons(ui, actions)
+        }
     }
 }
 
@@ -264,13 +347,9 @@ private fun Badge(shape: Shape, color: Color, content: Color, icon: ImageVector,
 private fun ServerButtons(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         val big = Modifier.fillMaxWidth().heightIn(min = Dimens.primaryButton)
+        // Once the server is ready, the round button in the bar opens Jellyfin
         if (ui.openVisible) {
-            Button(onClick = actions::openJellyfin, shapes = ButtonDefaults.shapes(), modifier = big, enabled = ui.openReady) {
-                Text(
-                    if (ui.openReady) "Open Jellyfin" else "Starting web page…",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                )
-            }
+            if (!ui.openReady) Text("Starting web page…", style = MaterialTheme.typography.titleMedium)
         } else {
             Button(onClick = actions::startServer, shapes = ButtonDefaults.shapes(), modifier = big, enabled = ui.startEnabled) {
                 Text(ui.startLabel, style = MaterialTheme.typography.titleLargeEmphasized)
@@ -316,16 +395,6 @@ internal fun SectionCard(modifier: Modifier = Modifier, content: @Composable Col
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ConnectCard(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
-    SectionCard(modifier) {
-        Text("Connect from another device", style = MaterialTheme.typography.titleMediumEmphasized)
-        ui.endpoints.forEach { EndpointRow(it, actions) }
-        ui.account?.let { EndpointRow(it, actions) }
-    }
-}
-
 @Composable
 private fun EndpointRow(endpoint: Endpoint, actions: HomeActions, modifier: Modifier = Modifier) {
     ListItem(
@@ -343,20 +412,6 @@ private fun EndpointRow(endpoint: Endpoint, actions: HomeActions, modifier: Modi
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier,
     )
-}
-
-@Composable
-private fun Tools(actions: HomeActions, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        val half = Modifier.weight(1f).heightIn(min = Dimens.button)
-        val padding = PaddingValues(horizontal = Dimens.m)
-        FilledTonalButton(onClick = actions::openMovieImporter, modifier = half, contentPadding = padding) {
-            Text("Movie importer")
-        }
-        FilledTonalButton(onClick = actions::openMediaStorage, modifier = half, contentPadding = padding) {
-            Text("Media storage")
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

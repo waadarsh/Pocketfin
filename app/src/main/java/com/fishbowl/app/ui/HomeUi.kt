@@ -53,6 +53,9 @@ class HomeUi {
     var passwordReset by mutableStateOf<PasswordReset?>(null)
     var batteryPrompt by mutableStateOf(false)
 
+    /** Whether Home shows the addresses for other devices instead of the dashboard. */
+    var connectOpen by mutableStateOf(false)
+
     /** Empty until the first reading, and while Home is not on screen. */
     var vitals by mutableStateOf(emptyList<VitalCard>())
 

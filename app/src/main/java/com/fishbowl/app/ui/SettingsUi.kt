@@ -39,6 +39,9 @@ enum class RuntimeTone { OK, BUSY, FAILED }
 
 /** What the Settings screen shows. The activity owns the logic and writes the results here. */
 class SettingsUi {
+    /** The page open inside Settings, or null for the list of pages. */
+    var page by mutableStateOf<SettingsPage?>(null)
+
     var autoStart by mutableStateOf(false)
     var webTheme by mutableStateOf(true)
 
@@ -147,3 +150,13 @@ interface SettingsActions {
 data class RemoteAccess(val installed: Boolean, val url: String?)
 
 enum class SettingsSection { REMOTE, PERMISSIONS, SECURITY, PLAYBACK, MEMORY, UPDATES, BACKUP, IMPORTER, ABOUT }
+
+enum class SettingsPage(val title: String) {
+    GENERAL("General"),
+    KEEP("Keep it running"),
+    PLAYBACK("Playback"),
+    LIBRARY("Library and storage"),
+    ACCOUNTS("Accounts and remote access"),
+    UPDATES("Updates and about"),
+    ADVANCED("Advanced"),
+}

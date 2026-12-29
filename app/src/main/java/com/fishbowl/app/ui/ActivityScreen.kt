@@ -79,6 +79,7 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Summary(ui.errors, ui.warnings)
                 Filters(ui.filter, actions)
                 LogActions(ui.autoScroll, actions)
                 LogCard(ui, dark, Modifier.weight(1f))
@@ -87,8 +88,20 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                BarClearance()
             }
         }
+    }
+}
+
+@Composable
+private fun Summary(errors: Int, warnings: Int) {
+    Group {
+        SettingRow(
+            if (errors + warnings == 0) "No problems in the latest lines"
+            else "$errors ${if (errors == 1) "error" else "errors"}, $warnings ${if (warnings == 1) "warning" else "warnings"}",
+            "In the last 250 lines of the server log",
+        )
     }
 }
 

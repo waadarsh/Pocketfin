@@ -22,6 +22,13 @@ internal object Dimens {
     val vitalGlyph = 20.dp
     val contentMax = 640.dp
 
+    val barHeight = 60.dp
+    val barItem = 48.dp
+    val barShadow = 6.dp
+    val navBadge = 40.dp
+    /** Room left under a page so its last row can scroll clear of the floating bar. */
+    val barClearance = 84.dp
+
     /** How far from the end the log may be and still follow new lines. */
     val followSlack = 140.dp
 }
