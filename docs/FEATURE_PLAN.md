@@ -61,6 +61,8 @@ needs a login. A paused direct play can go unnoticed.
 - **Heavy Jellyfin tasks** (library scan, trickplay, chapter images, intro detection) only while charging
   and cool.
 
+1.5.1 adds a 1 to 50 GB slider for the low-storage alert.
+
 Status: released as 1.5.0 on 2026-12-29, partly tested on the S23. Both switches are off
 until turned on. While hot, new video conversions are refused (copying the video and audio-only
 conversion still run). Heavy tasks are stopped and started again through Jellyfin's API, signing in
