@@ -33,6 +33,10 @@ import kotlin.math.roundToInt
 import android.content.Context
 import com.fishbowl.app.RuntimeVersions
 import android.view.View
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -100,7 +104,7 @@ import com.termux.R
 object HomeViews {
     @JvmStatic
     fun home(context: Context, ui: HomeUi, actions: HomeActions): View = ComposeView(context).apply {
-        setContent { PocketfinTheme(ui.dark) { HomeScreen(ui, actions) } }
+        setContent { PocketfinTheme(ui.dark) { FrostSource { HomeScreen(ui, actions) } } }
     }
 
     @JvmStatic
@@ -153,15 +157,25 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
 /** Destinations in a floating pill, each an id, an icon and a label. */
 @Composable
 internal fun PillBar(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val glass = frosted()
     Surface(
-        modifier,
+        if (glass) modifier.frostedGlass(scheme.surfaceContainerLow) else modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = Dimens.barShadow,
+        color = if (glass) Color.Transparent else scheme.surfaceContainerHighest,
+        // A shadow would show through the glass; the rim sets it apart instead
+        shadowElevation = if (glass) 0.dp else Dimens.barShadow,
+        border = if (glass) BorderStroke(Dimens.rim, rimColor(scheme.surface)) else null,
     ) {
         Tabs(items, tab, select)
     }
 }
+
+/** The thin light edge of the glass, brighter at the top. */
+private fun rimColor(surface: Color) = Brush.verticalGradient(
+    if (surface.luminance() < 0.5f) listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.12f))
+    else listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.14f)),
+)
 
 /**
  * The destinations, with one filled pill behind them that slides from the old tab to the chosen one.

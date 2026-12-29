@@ -96,14 +96,16 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
             if (ui.stage != AdminStage.READY) {
                 Page(actions) { Gate(ui.stage, actions) }
             } else {
-                PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true) { page ->
-                    Page(actions) {
-                        when (page) {
-                            AdminPage.DASHBOARD -> Dashboard(ui, actions)
-                            AdminPage.LIBRARIES -> Libraries(ui, actions)
-                            AdminPage.USERS -> Users(ui, actions)
+                FrostSource {
+                    PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true) { page ->
+                        Page(actions) {
+                            when (page) {
+                                AdminPage.DASHBOARD -> Dashboard(ui, actions)
+                                AdminPage.LIBRARIES -> Libraries(ui, actions)
+                                AdminPage.USERS -> Users(ui, actions)
+                            }
+                            BarClearance()
                         }
-                        BarClearance()
                     }
                 }
                 PillBar(

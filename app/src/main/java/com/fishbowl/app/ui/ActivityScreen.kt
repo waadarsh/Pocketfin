@@ -53,7 +53,7 @@ object ActivityViews {
     @JvmStatic
     fun activity(context: Context, home: HomeUi, ui: ActivityUi, actions: ActivityActions): View =
         ComposeView(context).apply {
-            setContent { PocketfinTheme(home.dark) { ActivityScreen(ui, home.dark, actions) } }
+            setContent { PocketfinTheme(home.dark) { FrostSource { ActivityScreen(ui, home.dark, actions) } } }
         }
 }
 

@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import com.fishbowl.app.LiveUpdate
 import com.fishbowl.app.MediaStorageManager
@@ -80,7 +81,7 @@ object SettingsViews {
     @JvmStatic
     fun settings(context: Context, home: HomeUi, ui: SettingsUi, actions: SettingsActions): View =
         ComposeView(context).apply {
-            setContent { PocketfinTheme(home.dark) { SettingsScreen(home, ui, actions) } }
+            setContent { PocketfinTheme(home.dark) { FrostSource { SettingsScreen(home, ui, actions) } } }
         }
 }
 
@@ -229,7 +230,15 @@ private fun SpecRow(label: String, value: String, modifier: Modifier = Modifier)
 
 @Composable
 private fun General(ui: SettingsUi, actions: SettingsActions) {
+    val context = LocalContext.current
     Group {
+        SettingRow(
+            "Frosted glass bar",
+            if (Frost.supported) "Blurs what scrolls behind the bottom bar" else "Needs Android 12 or later",
+            trailing = {
+                Switch(checked = Frost.wanted(context), onCheckedChange = { Frost.choose(context, it) }, enabled = Frost.supported)
+            },
+        )
         SettingRow("Start on app launch", "Start the Jellyfin server when you open Pocketfin", trailing = {
             Switch(checked = ui.autoStart, onCheckedChange = actions::setAutoStart)
         })
