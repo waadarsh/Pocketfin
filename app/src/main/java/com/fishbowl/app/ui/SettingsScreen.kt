@@ -257,8 +257,12 @@ private fun Storage(ui: SettingsUi, actions: SettingsActions, modifier: Modifier
         Text(ui.storageTitle, style = MaterialTheme.typography.titleLargeEmphasized)
         Secondary(ui.storageSubtitle)
         if (ui.storage.isNotEmpty()) {
+            // What the three parts leave out, so the donut adds up to the figure in the title
+            val other = ui.storageTotal - ui.storage.sumOf { it.bytes }
+            val rest = if (other > 0) listOf(PieEntry("Other", other.toFloat(), MaterialTheme.colorScheme.outline))
+            else emptyList()
             DonutChart(
-                ui.storage.map { PieEntry(it.title, it.bytes.toFloat(), sliceColor(it.kind)) },
+                ui.storage.map { PieEntry(it.title, it.bytes.toFloat(), sliceColor(it.kind)) } + rest,
                 valueFormatter = { MediaStorageManager.formatBytes(it.toLong()) },
                 centerLabel = "In all",
             )

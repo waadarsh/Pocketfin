@@ -44,6 +44,7 @@ class SettingsUi {
     var storageTitle by mutableStateOf("Pocketfin storage")
     var storageSubtitle by mutableStateOf("Calculating storage breakdown…")
     var storage by mutableStateOf(emptyList<StorageSlice>())
+    var storageTotal by mutableStateOf(0L)
     var drives by mutableStateOf(emptyList<Drive>())
     var syncing by mutableStateOf(false)
 

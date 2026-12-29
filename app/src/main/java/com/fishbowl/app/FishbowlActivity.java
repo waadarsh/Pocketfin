@@ -2484,6 +2484,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 dataBytes, totalHardwareUsed));
         slices.add(storageSlice(SliceKind.CACHE, "Cache and logs", "Transcoding buffer, cache and logs. Tap for details",
                 cacheBytes, totalHardwareUsed));
+        settingsUi.setStorageTotal(totalHardwareUsed);
         settingsUi.setStorage(slices);
     }
 
