@@ -69,6 +69,7 @@ public class JellyfinServerService extends Service implements JellyfinController
     };
     private static final long HEALTH_CHECK_MS = 60_000L;
     private HealthAlerts healthAlerts;
+    private PowerRules powerRules;
     private final Runnable healthCheck = new Runnable() {
         @Override
         public void run() {
@@ -105,6 +106,9 @@ public class JellyfinServerService extends Service implements JellyfinController
         controller.addListener(this);
         healthAlerts = new HealthAlerts(this);
         lockHandler.post(healthCheck);
+        powerRules = new PowerRules(this,
+                () -> controller.getState() == JellyfinController.State.RUNNING);
+        powerRules.start();
         acquireLocks();
         PasswordResetManager.getInstance(getApplicationContext()).startMonitoring();
         promoteToForeground(buildNotification("Jellyfin Server", "Starting...", false));
@@ -207,6 +211,7 @@ public class JellyfinServerService extends Service implements JellyfinController
     public void onDestroy() {
         controller.removeListener(this);
         lockHandler.removeCallbacks(healthCheck);
+        powerRules.stop();
         JellyfinController.State last = controller.getState();
         if (last != JellyfinController.State.CRASHED && last != JellyfinController.State.CRASH_LOOP
                 && last != JellyfinController.State.FAILED) {

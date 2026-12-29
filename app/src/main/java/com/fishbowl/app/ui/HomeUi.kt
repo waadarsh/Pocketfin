@@ -55,7 +55,13 @@ class HomeUi {
 
     /** Empty until the first reading, and while Home is not on screen. */
     var vitals by mutableStateOf(emptyList<VitalCard>())
+
+    /** Battery temperatures while the server has run, with the minutes before now for each. */
+    var temperatures by mutableStateOf<Temperatures?>(null)
 }
+
+/** @param limit the heat guard's limit, or null while it is off */
+data class Temperatures(val minutesAgo: List<Float>, val celsius: List<Float>, val limit: Float?)
 
 interface HomeActions {
     fun selectTab(tab: Int)

@@ -61,6 +61,12 @@ needs a login. A paused direct play can go unnoticed.
 - **Heavy Jellyfin tasks** (library scan, trickplay, chapter images, intro detection) only while charging
   and cool.
 
+Status: built on `feat/phase2-heat-guard`, not tried on a phone, not released. Both switches are off
+until turned on. While hot, new video conversions are refused (copying the video and audio-only
+conversion still run). Heavy tasks are stopped and started again through Jellyfin's API, signing in
+with an administrator password the app keeps encrypted. "Run only while charging" from item 3 is not
+part of this phase.
+
 ### Phase 3 (1.6.0): your data
 
 - **USB storage** (item 4 below). An unplugged drive must not make Jellyfin drop items.

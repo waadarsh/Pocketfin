@@ -1,0 +1,148 @@
+package com.fishbowl.app;
+
+import android.content.Context;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Stops and restarts Jellyfin's heavy scheduled tasks through the server's own API. It signs in with
+ * an administrator password the app already keeps encrypted. Call off the main thread.
+ */
+final class JellyfinTasks {
+
+    private static final String TAG = "JellyfinTasks";
+    private static final String SERVER = "http://127.0.0.1:8096";
+    private static final String CLIENT = "MediaBrowser Client=\"Pocketfin\", Device=\"Server phone\", "
+            + "DeviceId=\"pocketfin-server\", Version=\"1\"";
+
+    static final class Task {
+        final String id;
+        final String key;
+        final boolean running;
+
+        Task(String id, String key, boolean running) {
+            this.id = id;
+            this.key = key;
+            this.running = running;
+        }
+    }
+
+    private String token;
+
+    /** Library scan, trickplay, chapter images and intro or credits detection. */
+    static boolean isHeavy(String key) {
+        if (key == null) return false;
+        return key.equals("RefreshLibrary") || key.equals("RefreshTrickplayImages")
+                || key.equals("RefreshChapterImages") || key.equals("TaskExtractMediaSegments")
+                || key.equals("KeyframeExtraction") || key.equals("AudioNormalization")
+                || key.contains("Intro");
+    }
+
+    static List<Task> parse(String json) throws JSONException {
+        JSONArray array = new JSONArray(json);
+        List<Task> tasks = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject task = array.getJSONObject(i);
+            tasks.add(new Task(task.getString("Id"), task.optString("Key"),
+                    "Running".equals(task.optString("State"))));
+        }
+        return tasks;
+    }
+
+    /** An administrator whose password is known, or who has none. Null if there is none. */
+    static JellyfinAccountManager.JellyfinUser signInUser(List<JellyfinAccountManager.JellyfinUser> users) {
+        for (JellyfinAccountManager.JellyfinUser user : users) {
+            if (user.isAdmin && (!user.hasPassword || !user.knownPlaintextPassword.isEmpty())) return user;
+        }
+        return null;
+    }
+
+    /**
+     * While heavy work is not allowed, stops heavy tasks and notes them in {@code stopped}. Once it
+     * is allowed, starts those again. Returns false if the server could not be asked.
+     */
+    boolean apply(Context context, boolean allowed, Set<String> stopped) {
+        if (allowed && stopped.isEmpty()) return true;
+        try {
+            for (Task task : parse(call(context, "GET", "/ScheduledTasks"))) {
+                if (!allowed && task.running && isHeavy(task.key)) {
+                    call(context, "DELETE", "/ScheduledTasks/Running/" + task.id);
+                    stopped.add(task.id);
+                    Log.i(TAG, "Stopped " + task.key + " until the phone is charging and cool");
+                } else if (allowed && stopped.contains(task.id) && !task.running) {
+                    call(context, "POST", "/ScheduledTasks/Running/" + task.id);
+                    Log.i(TAG, "Started " + task.key + " again");
+                }
+            }
+            if (allowed) stopped.clear();
+            return true;
+        } catch (IOException | JSONException e) {
+            Log.w(TAG, "Could not manage Jellyfin tasks: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private String call(Context context, String method, String path) throws IOException, JSONException {
+        if (token == null) signIn(context);
+        HttpURLConnection connection = open(method, path, CLIENT + ", Token=\"" + token + "\"");
+        try {
+            int code = connection.getResponseCode();
+            if (code == 401) token = null; // signed in again at the next check
+            if (code >= 300) throw new IOException(method + " " + path + " answered " + code);
+            return code == 204 ? "" : read(connection.getInputStream());
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private void signIn(Context context) throws IOException, JSONException {
+        JellyfinAccountManager.JellyfinUser user = signInUser(JellyfinAccountManager.getRegisteredUsers(context));
+        if (user == null) throw new IOException("No administrator password is known");
+        HttpURLConnection connection = open("POST", "/Users/AuthenticateByName", CLIENT);
+        try {
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            JSONObject body = new JSONObject()
+                    .put("Username", user.username).put("Pw", user.knownPlaintextPassword);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = connection.getResponseCode();
+            if (code != 200) throw new IOException("Sign-in answered " + code);
+            token = new JSONObject(read(connection.getInputStream())).getString("AccessToken");
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static HttpURLConnection open(String method, String path, String authorization) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(SERVER + path).openConnection();
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(3000);
+        connection.setReadTimeout(10000);
+        connection.setRequestProperty("Authorization", authorization);
+        return connection;
+    }
+
+    private static String read(InputStream in) throws IOException {
+        try (InputStream stream = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            for (int n; (n = stream.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+}

@@ -361,6 +361,10 @@ private fun PermissionsSection(ui: SettingsUi, actions: SettingsActions, modifie
             if (state.healthAlerts) "On" else "Off", null, onClick = actions::editHealthAlerts,
         )
         PermissionRow(
+            "Heat and power", "Pauses video conversion when the phone is hot, and heavy tasks until it is charging.",
+            if (state.powerRules) "On" else "Off", null, onClick = actions::editPowerRules,
+        )
+        PermissionRow(
             "Background survival and autostart", "Open the phone's battery and autostart manager.",
             "Configure", null, onClick = actions::openBackgroundSettings,
         )

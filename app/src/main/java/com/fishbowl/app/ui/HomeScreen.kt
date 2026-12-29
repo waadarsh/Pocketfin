@@ -1,5 +1,9 @@
 package com.fishbowl.app.ui
 
+import io.github.waadarsh.expressivecharts.ChartSeries
+import io.github.waadarsh.expressivecharts.Goal
+import io.github.waadarsh.expressivecharts.LineChart
+import kotlin.math.roundToInt
 import android.content.Context
 import android.view.View
 import androidx.compose.animation.AnimatedContent
@@ -123,9 +127,31 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
                 ServerButtons(ui, actions)
                 if (ui.batteryPrompt) BatteryCard(actions)
                 VitalsSection(ui.vitals)
+                if (ui.vitals.isNotEmpty()) ui.temperatures?.let { TemperatureCard(it) }
                 ConnectCard(ui, actions)
                 Tools(actions)
             }
+        }
+    }
+}
+
+@Composable
+private fun TemperatureCard(temperatures: Temperatures, modifier: Modifier = Modifier) {
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Text("Battery temperature", style = MaterialTheme.typography.titleMedium)
+            LineChart(
+                series = listOf(ChartSeries("°C", temperatures.celsius)),
+                xValues = temperatures.minutesAgo.map { -it },
+                xFormatter = { if (it > -0.5f) "now" else "${-it.roundToInt()} min ago" },
+                showMarkers = false,
+                goal = temperatures.limit?.let { Goal(it, "Limit") },
+                height = Dimens.chart,
+            )
         }
     }
 }

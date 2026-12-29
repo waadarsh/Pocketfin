@@ -173,7 +173,10 @@ public final class FishbowlActivity extends AppCompatActivity
                                 MediaStorageManager.getInstance(getApplicationContext()).getMediaRoot(),
                                 VideoChip.isSwitchedOn());
                         runOnUiThread(() -> {
-                            if (vitalsReader == reader) homeUi.setVitals(cards);
+                            if (vitalsReader == reader) {
+                                homeUi.setVitals(cards);
+                                showTemperatures();
+                            }
                         });
                     } catch (Throwable ignored) {
                         // a missing reading is not worth a crash
@@ -2147,6 +2150,89 @@ public final class FishbowlActivity extends AppCompatActivity
         d.show();
     }
 
+    private void showTemperatures() {
+        java.util.List<HeatPolicy.Sample> samples = PowerRules.temperatures();
+        if (samples.size() < 2) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        java.util.List<Float> minutesAgo = new java.util.ArrayList<>();
+        java.util.List<Float> celsius = new java.util.ArrayList<>();
+        for (HeatPolicy.Sample sample : samples) {
+            minutesAgo.add((now - sample.time) / 60_000f);
+            celsius.add(sample.celsius);
+        }
+        homeUi.setTemperatures(new com.fishbowl.app.ui.Temperatures(minutesAgo, celsius,
+                PowerRules.heatGuardOn(this) ? (float) PowerRules.limitC(this) : null));
+    }
+
+    @Override
+    public void editPowerRules() {
+        android.content.SharedPreferences power = PowerRules.prefs(this);
+        PocketfinDialog d = new PocketfinDialog(this).title("Heat and power")
+                .subtitle("Checked while the server is running");
+        d.toggle("Heat guard", "Refuses new video conversions while the phone is hot. Direct play still works",
+                PowerRules.heatGuardOn(this), on -> {
+                    power.edit().putBoolean("heat_guard", on).apply();
+                    refreshPermissionsUI();
+                });
+        d.heading("Hot from this battery temperature");
+        d.choice(labels(PowerRules.LIMITS_C, " °C"), indexOf(PowerRules.LIMITS_C, PowerRules.limitC(this)),
+                i -> power.edit().putInt("limit_c", PowerRules.LIMITS_C[i]).apply());
+        d.toggle("Heavy tasks only while charging and cool",
+                "Library scan, trickplay, chapter images and intro detection", PowerRules.tasksRuleOn(this),
+                on -> {
+                    power.edit().putBoolean("tasks_rule", on).apply();
+                    refreshPermissionsUI();
+                });
+        com.fishbowl.app.ui.TextBlock signIn = d.text("Checking the Jellyfin sign-in…");
+        com.fishbowl.app.ui.ButtonBlock add = d.action("Enter the administrator password", () -> {
+            d.dismiss();
+            addAdminPassword();
+        });
+        add.setEnabled(false);
+        d.button("Close");
+        d.show();
+        new Thread(() -> {
+            JellyfinAccountManager.JellyfinUser user =
+                    JellyfinTasks.signInUser(JellyfinAccountManager.getRegisteredUsers(this));
+            runOnUiThread(() -> {
+                signIn.setText(user != null
+                        ? "The task rule signs in to Jellyfin as " + user.username + "."
+                        : "The task rule needs your Jellyfin administrator password. It is kept encrypted on this phone.");
+                add.setEnabled(user == null);
+            });
+        }).start();
+    }
+
+    private void addAdminPassword() {
+        PocketfinDialog d = new PocketfinDialog(this).title("Administrator password")
+                .subtitle("Of an administrator account on this Jellyfin server");
+        com.fishbowl.app.ui.FieldBlock name = d.field("User name");
+        com.fishbowl.app.ui.FieldBlock password = d.field("Password");
+        password.setSecret(true);
+        com.fishbowl.app.ui.TextBlock result = d.text("", com.fishbowl.app.ui.Tone.BAD);
+        d.action("Save", () -> new Thread(() -> {
+            String owner = null;
+            for (JellyfinAccountManager.JellyfinUser user : JellyfinAccountManager.getRegisteredUsers(this)) {
+                if (user.isAdmin && user.username.equalsIgnoreCase(name.getValue().trim())
+                        && JellyfinAccountManager.verifyPasswordHash(password.getValue(), user.passwordHash)) {
+                    owner = user.username;
+                }
+            }
+            if (owner != null) JellyfinAccountManager.storeKnownPassword(this, owner, password.getValue());
+            boolean saved = owner != null;
+            runOnUiThread(() -> {
+                if (saved) {
+                    d.dismiss();
+                    editPowerRules();
+                } else {
+                    result.setText("That is not an administrator's name and password.");
+                }
+            });
+        }).start());
+        d.button("Cancel");
+        d.show();
+    }
+
     private static String[] labels(int[] values, String unit) {
         String[] labels = new String[values.length];
         for (int i = 0; i < values.length; i++) labels[i] = values[i] + unit;
@@ -2970,7 +3056,8 @@ public final class FishbowlActivity extends AppCompatActivity
                 ? NotificationManagerCompat.from(this).canPostPromotedNotifications() : null;
 
         settingsUi.setPermissions(new Permissions(storageGranted, batteryUnrestricted, notifEnabled,
-                allEssentialGranted, nextMissingLabel, liveUpdate, HealthAlerts.isOn(this)));
+                allEssentialGranted, nextMissingLabel, liveUpdate, HealthAlerts.isOn(this),
+                PowerRules.heatGuardOn(this) || PowerRules.tasksRuleOn(this)));
         homeUi.setBatteryPrompt(!batteryUnrestricted);
     }
 

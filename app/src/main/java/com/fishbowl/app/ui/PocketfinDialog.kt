@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import io.github.waadarsh.expressivecharts.DonutChart
@@ -77,6 +79,7 @@ class FieldBlock(val label: String, initial: String) {
     var value by mutableStateOf(initial)
     var visible by mutableStateOf(true)
     var numeric = false
+    var secret = false
     var onChange: Runnable? = null
 }
 
@@ -300,6 +303,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     KeyboardOptions.Default
                 },
                 label = { Text(block.label) },
+                visualTransformation = if (block.secret) PasswordVisualTransformation() else VisualTransformation.None,
                 singleLine = true,
                 modifier = modifier.fillMaxWidth(),
             )

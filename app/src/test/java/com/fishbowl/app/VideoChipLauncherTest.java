@@ -64,6 +64,35 @@ public class VideoChipLauncherTest {
     }
 
     @Test
+    public void refusesNewVideoConversionsWhileTooHot() throws Exception {
+        assertEquals(1, run("-i", "in.mkv", "-codec:v:0", "libx264", "out.ts"));
+        assertEquals(0, run("-i", "in.mkv", "-codec:v:0", "copy", "-codec:a:0", "aac", "out.ts"));
+    }
+
+    /** The launcher's exit code with the too-hot flag set. */
+    private int run(String... arguments) throws Exception {
+        File root = folder.newFolder();
+        File bin = new File(root, "bin");
+        assertTrue(bin.mkdirs());
+        Files.copy(new File("src/main/programs/libffmpegsh.so").toPath(), new File(bin, "ffmpeg").toPath());
+        write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\nexit 0\n");
+        write(new File(root, "too-hot"), "");
+        java.util.List<String> command = new java.util.ArrayList<>();
+        command.add("sh");
+        command.add(bin.getPath().replace('\\', '/') + "/ffmpeg");
+        command.addAll(java.util.Arrays.asList(arguments));
+        Process process;
+        try {
+            process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        } catch (IOException noShell) {
+            Assume.assumeNoException(noShell);
+            return -1;
+        }
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+        return process.exitValue();
+    }
+
+    @Test
     public void decodesOnTheChipWhereItCan() throws Exception {
         for (String format : new String[]{"h264", "hevc", "vp9", "av1"}) {
             String last = transcode(format);

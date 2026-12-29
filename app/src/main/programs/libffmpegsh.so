@@ -10,11 +10,12 @@ real=$here/ffmpeg.bin
 # libmediandk pulls in Android libraries that must not resolve to same-named ones in the bundle
 export LD_LIBRARY_PATH="$root/syslib:$root/lib:${root%/opt/jellyfin}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-v4l2=0 software=0 input= filter= maxrate= bitrate= segment=3 rate_given= prev=
+v4l2=0 software=0 av1=0 input= filter= maxrate= bitrate= segment=3 rate_given= prev=
 for arg in "$@"; do
     case $arg in
         h264_v4l2m2m | hevc_v4l2m2m) v4l2=1 ;;
         libx264 | libx265) software=1 ;;
+        libsvtav1) av1=1 ;;
     esac
     case $prev in
         -i) [ -z "$input" ] && input=$arg ;;
@@ -28,6 +29,13 @@ for arg in "$@"; do
     esac
     prev=$arg
 done
+
+# Pocketfin's heat guard: no new video conversion while the phone is too hot. Copying the video,
+# converting only audio and pulling out pictures carry none of these encoders and still run.
+if [ -e "$root/too-hot" ] && [ $((v4l2 + software + av1)) -gt 0 ]; then
+    echo "Pocketfin: the phone is too hot to convert video" >&2
+    exit 1
+fi
 
 chip=0
 [ -e "$root/use-video-chip" ] && chip=1
