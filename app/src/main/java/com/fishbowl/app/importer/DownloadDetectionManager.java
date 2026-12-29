@@ -225,7 +225,7 @@ public final class DownloadDetectionManager {
                     .setStyle(new NotificationCompat.BigTextStyle()
                             .setBigContentTitle("Movie download detected")
                             .bigText("File: " + filename + "\nReady to organize into Pocketfin movie folder structure. Tap to review destination and import."))
-                    .setSmallIcon(R.drawable.ic_notification_jellyfin)
+                    .setSmallIcon(R.drawable.ic_fishbowl_logo)
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT);

@@ -194,7 +194,7 @@ public final class UpdateService extends Service {
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return new NotificationCompat.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_notification_jellyfin)
+                .setSmallIcon(R.drawable.ic_fishbowl_logo)
                 .setContentIntent(PendingIntent.getActivity(context, 13, open,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }

@@ -99,7 +99,7 @@ final class HealthAlerts {
         Intent open = new Intent(context, FishbowlActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         manager().notify(FIRST_ID + alert.ordinal(), new NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification_jellyfin)
+                .setSmallIcon(R.drawable.ic_fishbowl_logo)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
