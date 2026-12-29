@@ -9,7 +9,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -177,17 +181,32 @@ private fun Filters(selected: LogFilter, actions: ActivityActions, modifier: Mod
 
 @Composable
 private fun SearchField(ui: ActivityUi, result: LogResult, modifier: Modifier = Modifier) {
-    OutlinedTextField(
+    // The Material 3 search shape: a filled pill with a leading icon, no outline or floating label
+    TextField(
         value = ui.query,
         onValueChange = { ui.query = it },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text("Search the log") },
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        placeholder = { Text("Search the log") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = if (ui.query.isEmpty()) null else {
-            { IconButton(onClick = { ui.query = "" }) { Icon(Icons.Filled.Close, "Clear search") } }
-        },
-        supportingText = if (ui.query.isEmpty()) null else {
-            { Text("${result.matches} ${if (result.matches == 1) "match" else "matches"}") }
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${result.matches} ${if (result.matches == 1) "match" else "matches"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    IconButton(onClick = { ui.query = "" }) { Icon(Icons.Filled.Close, "Clear search") }
+                }
+            }
         },
     )
 }
