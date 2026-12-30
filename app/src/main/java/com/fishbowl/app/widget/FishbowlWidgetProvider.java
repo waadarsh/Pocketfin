@@ -229,7 +229,7 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_streams_label, streams == 1 ? "stream playing" : "streams playing");
         views.setTextViewText(R.id.widget_temp, Float.isNaN(status.celsius)
                 ? "\u2014" : Math.round(status.celsius) + "\u00b0");
-        views.setTextViewText(R.id.widget_temp_label, "battery temperature");
+        views.setTextViewText(R.id.widget_temp_label, "battery temp");
 
         WidgetFormat.Storage level = WidgetFormat.storage(status.free, status.total);
         RemoteViews tile = new RemoteViews(context.getPackageName(),
