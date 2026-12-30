@@ -1,17 +1,27 @@
 package com.fishbowl.app.widget;
 
 import android.app.PendingIntent;
+import android.app.usage.StorageStatsManager;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.Build;
-import android.os.SystemClock;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.os.storage.StorageManager;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.format.Formatter;
+import android.text.style.RelativeSizeSpan;
+import android.util.ArrayMap;
 import android.util.Log;
+import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -20,19 +30,17 @@ import com.fishbowl.app.NetworkUtils;
 import com.fishbowl.app.FishbowlActivity;
 import com.fishbowl.app.JellyfinServerService;
 import com.fishbowl.app.JellyfinWebActivity;
+import com.fishbowl.app.PlayingCount;
 import com.termux.R;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.util.Enumeration;
-import java.util.Locale;
+import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Android Home Screen Widget Provider for Fishbowl.
- * Shows the server's status and address, with Start or Open, Restart and Stop buttons.
+ * Three sizes: status and Open; adds the address, Restart and Stop; adds streams, temperature and storage.
  */
 public class FishbowlWidgetProvider extends AppWidgetProvider {
 
@@ -48,6 +56,13 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_PIN_WIDGET     = "com.fishbowl.app.widget.ACTION_PIN_WIDGET";
     public static final String ACTION_TOGGLE_SERVER  = "com.fishbowl.app.widget.ACTION_TOGGLE_SERVER";
     public static final String ACTION_WIDGET_UPDATE  = "com.fishbowl.app.widget.ACTION_WIDGET_UPDATE";
+    private static final String ACTION_ASK_STOP      = "com.fishbowl.app.widget.ACTION_ASK_STOP";
+    private static final String ACTION_KEEP_RUNNING  = "com.fishbowl.app.widget.ACTION_KEEP_RUNNING";
+
+    /** The Stop question goes away by itself after this long. */
+    private static final long ASK_MS = 15_000;
+    private static volatile long sAskingUntil;
+    private static volatile int sStreams = -1;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -57,104 +72,215 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
     }
 
     public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_fishbowl_status);
-
-        JellyfinController controller = JellyfinController.getInstance();
-
-        JellyfinController.State jfState = (controller != null) ? controller.getState() : JellyfinController.State.STOPPED;
-
-        boolean isRunning = jfState == JellyfinController.State.RUNNING;
-        // A restart passes through a stopped moment; it is still on its way up
-        boolean restarting = controller != null && controller.isRestarting() && jfState == JellyfinController.State.STOPPED;
-        boolean isStarting = (restarting || jfState == JellyfinController.State.STARTING
-                || jfState == JellyfinController.State.INITIALIZING);
-        boolean isStopping = (jfState == JellyfinController.State.STOPPING);
-        boolean isCrashed = (jfState == JellyfinController.State.CRASHED
-                || jfState == JellyfinController.State.CRASH_LOOP
-                || jfState == JellyfinController.State.FAILED);
-
-        if (isRunning) {
-            showState(views, "Running", R.drawable.widget_chip_running, "#99F7C3",
-                    "Server running", getLanAddress());
-        } else if (isStarting) {
-            showState(views, "Starting", R.drawable.widget_chip_busy, "#C5E7FF",
-                    "Starting server\u2026", controller == null ? "Jellyfin on this phone"
-                            : startupStep(controller.getStartupStage(), controller.getBootstrapProgressMessage(),
-                                    controller.getBootstrapProgressPercent()));
-        } else if (isStopping) {
-            showState(views, "Stopping", R.drawable.widget_chip_busy, "#C5E7FF",
-                    "Stopping server\u2026", "Waiting for Jellyfin to close");
-        } else if (isCrashed) {
-            showState(views, "Problem", R.drawable.widget_chip_problem, "#FFDAD6",
-                    "Server problem", "Tap to see what happened");
+        Status status = Status.read(context);
+        RemoteViews views;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The launcher picks the largest of these that fits, and again after a resize
+            Map<SizeF, RemoteViews> sizes = new ArrayMap<>();
+            sizes.put(new SizeF(110, 100), build(context, WidgetFormat.Size.SMALL, status));
+            sizes.put(new SizeF(WidgetFormat.MEDIUM_WIDTH_DP, 100), build(context, WidgetFormat.Size.MEDIUM, status));
+            sizes.put(new SizeF(WidgetFormat.MEDIUM_WIDTH_DP, WidgetFormat.LARGE_HEIGHT_DP),
+                    build(context, WidgetFormat.Size.LARGE, status));
+            views = new RemoteViews(sizes);
         } else {
-            showState(views, "Stopped", R.drawable.widget_chip_stopped, "#C6C5D8",
-                    "Server stopped", "Jellyfin on this phone");
+            Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
+            int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WidgetFormat.MEDIUM_WIDTH_DP);
+            int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140);
+            views = build(context, WidgetFormat.size(width, height), status);
         }
-
-        // While running, a clock that ticks by itself stands in for the plain subtitle
-        views.setViewVisibility(R.id.widget_subtitle, isRunning ? View.GONE : View.VISIBLE);
-        views.setViewVisibility(R.id.widget_uptime, isRunning ? View.VISIBLE : View.GONE);
-        long uptime = isRunning ? controller.getServerHealth().uptimeSeconds : 0;
-        views.setChronometer(R.id.widget_uptime, SystemClock.elapsedRealtime() - uptime * 1000,
-                getLanAddress() + " \u00b7 up %s", isRunning);
-
-        // The first button is Open while the server runs, and Start otherwise
-        views.setViewVisibility(R.id.widget_btn_web, isRunning ? View.VISIBLE : View.GONE);
-        views.setViewVisibility(R.id.widget_btn_start, isRunning ? View.GONE : View.VISIBLE);
-        boolean canStart = !isStarting && !isStopping;
-        styleButton(views, R.id.widget_btn_start, canStart, R.drawable.widget_btn_primary, "#45105A");
-        boolean canControl = isRunning || isStarting;
-        styleButton(views, R.id.widget_btn_restart, canControl, R.drawable.widget_btn_tonal, "#C5E7FF");
-        styleButton(views, R.id.widget_btn_stop, canControl, R.drawable.widget_btn_outline, "#E2E2EF");
-
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-
-        // Tap entire card -> open main Fishbowl dashboard
-        Intent openAppIntent = new Intent(context, FishbowlActivity.class);
-        openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent piApp = PendingIntent.getActivity(context, 100, openAppIntent, flags);
-        views.setOnClickPendingIntent(R.id.widget_root, piApp);
-
-        // Tap START -> starts Jellyfin service directly via ForegroundService PendingIntent
-        Intent startIntent = new Intent(context, JellyfinServerService.class);
-        startIntent.setAction(JellyfinServerService.ACTION_START_JELLYFIN);
-        PendingIntent piStart;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            piStart = PendingIntent.getForegroundService(context, 104, startIntent, flags);
-        } else {
-            piStart = PendingIntent.getService(context, 104, startIntent, flags);
-        }
-        views.setOnClickPendingIntent(R.id.widget_btn_start, piStart);
-
-        // Tap RESTART -> starts restart via ForegroundService PendingIntent
-        Intent restartIntent = new Intent(context, JellyfinServerService.class);
-        restartIntent.setAction(JellyfinServerService.ACTION_RESTART_ALL);
-        PendingIntent piRestart;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            piRestart = PendingIntent.getForegroundService(context, 105, restartIntent, flags);
-        } else {
-            piRestart = PendingIntent.getService(context, 105, restartIntent, flags);
-        }
-        views.setOnClickPendingIntent(R.id.widget_btn_restart, piRestart);
-
-        // Tap STOP -> stops all services via Service PendingIntent
-        Intent stopIntent = new Intent(context, JellyfinServerService.class);
-        stopIntent.setAction(JellyfinServerService.ACTION_STOP_ALL);
-        PendingIntent piStop = PendingIntent.getService(context, 106, stopIntent, flags);
-        views.setOnClickPendingIntent(R.id.widget_btn_stop, piStop);
-
-        // Tap WEB UI -> open internal web activity
-        Intent openWebIntent = new Intent(context, JellyfinWebActivity.class);
-        openWebIntent.putExtra(JellyfinWebActivity.EXTRA_URL, "http://127.0.0.1:8096");
-        openWebIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent piWeb = PendingIntent.getActivity(context, 101, openWebIntent, flags);
-        views.setOnClickPendingIntent(R.id.widget_btn_web, piWeb);
-
         appWidgetManager.updateAppWidget(appWidgetId, views);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        updateAppWidget(context, manager, id);
+    }
+
+    /** What the widget shows, read once for all its sizes. */
+    private static final class Status {
+        JellyfinController.State state = JellyfinController.State.STOPPED;
+        boolean running;
+        boolean starting;
+        boolean stopping;
+        boolean problem;
+        long uptime;
+        String step = "Jellyfin on this phone";
+        String address;
+        float celsius = Float.NaN;
+        long free;
+        long total;
+
+        static Status read(Context context) {
+            Status s = new Status();
+            JellyfinController controller = JellyfinController.getInstance();
+            if (controller != null) s.state = controller.getState();
+            // A restart passes through a stopped moment; it is still on its way up
+            boolean restarting = controller != null && controller.isRestarting()
+                    && s.state == JellyfinController.State.STOPPED;
+            s.running = s.state == JellyfinController.State.RUNNING;
+            s.starting = restarting || s.state == JellyfinController.State.STARTING
+                    || s.state == JellyfinController.State.INITIALIZING;
+            s.stopping = s.state == JellyfinController.State.STOPPING;
+            s.problem = s.state == JellyfinController.State.CRASHED
+                    || s.state == JellyfinController.State.CRASH_LOOP
+                    || s.state == JellyfinController.State.FAILED;
+            if (s.running) s.uptime = controller.getServerHealth().uptimeSeconds;
+            if (s.starting && controller != null) {
+                s.step = startupStep(controller.getStartupStage(), controller.getBootstrapProgressMessage(),
+                        controller.getBootstrapProgressPercent());
+            }
+            s.address = getLanAddress();
+            Intent battery = context.getApplicationContext()
+                    .registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery != null) {
+                int tenths = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                if (tenths != Integer.MIN_VALUE) s.celsius = tenths / 10f;
+            }
+            try {
+                StorageStatsManager storage = context.getSystemService(StorageStatsManager.class);
+                s.total = storage.getTotalBytes(StorageManager.UUID_DEFAULT);
+                s.free = storage.getFreeBytes(StorageManager.UUID_DEFAULT);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Could not read storage: " + e.getMessage());
+            }
+            return s;
+        }
+    }
+
+    private static RemoteViews build(Context context, WidgetFormat.Size size, Status status) {
+        boolean small = size == WidgetFormat.Size.SMALL;
+        boolean asking = (status.running || status.starting) && SystemClock.elapsedRealtime() < sAskingUntil;
+        int layout = asking ? (small ? R.layout.widget_confirm_small : R.layout.widget_confirm)
+                : small ? R.layout.widget_small
+                : size == WidgetFormat.Size.MEDIUM ? R.layout.widget_medium : R.layout.widget_large;
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
+        views.setOnClickPendingIntent(android.R.id.background, activity(context, 100,
+                new Intent(context, FishbowlActivity.class)
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
+        if (asking) {
+            if (!small) views.setTextViewText(R.id.widget_confirm_line, WidgetFormat.stopWarning(sStreams));
+            views.setOnClickPendingIntent(R.id.widget_btn_keep, broadcast(context, 108, ACTION_KEEP_RUNNING));
+            views.setOnClickPendingIntent(R.id.widget_btn_confirm_stop,
+                    service(context, 106, JellyfinServerService.ACTION_STOP_ALL, false));
+            return views;
+        }
+
+        views.setImageViewResource(R.id.widget_shape,
+                status.running ? R.drawable.widget_shape_running
+                        : status.starting || status.stopping ? R.drawable.widget_shape_busy
+                        : status.problem ? R.drawable.widget_shape_problem : R.drawable.widget_shape_stopped);
+        String word = status.starting ? "Starting" : status.stopping ? "Stopping"
+                : status.problem ? "Problem" : "Stopped";
+        views.setViewVisibility(R.id.widget_uptime, status.running ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_word, status.running ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.widget_word, word);
+        views.setTextViewText(R.id.widget_uptime, smallUnits(WidgetFormat.uptime(status.uptime, small)));
+
+        show(views, R.id.widget_btn_start, !status.running && !status.starting && !status.stopping);
+        show(views, R.id.widget_btn_web, status.running);
+        show(views, R.id.widget_btn_busy, status.starting || status.stopping);
+        views.setTextViewText(R.id.widget_busy_text, word + "\u2026");
+        views.setOnClickPendingIntent(R.id.widget_btn_start,
+                service(context, 104, JellyfinServerService.ACTION_START_JELLYFIN, true));
+        views.setOnClickPendingIntent(R.id.widget_btn_web, activity(context, 101,
+                new Intent(context, JellyfinWebActivity.class)
+                        .putExtra(JellyfinWebActivity.EXTRA_URL, "http://127.0.0.1:8096")
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        if (small) return views;
+
+        views.setTextViewText(R.id.widget_line, status.running ? "Running \u00b7 " + status.address
+                : status.starting ? status.step
+                : status.stopping ? "Waiting for Jellyfin to close"
+                : status.problem ? "Tap to see what happened" : "Jellyfin on this phone");
+        show(views, R.id.widget_btn_restart, status.running || status.starting);
+        show(views, R.id.widget_btn_stop, status.running || status.starting);
+        views.setOnClickPendingIntent(R.id.widget_btn_restart,
+                service(context, 105, JellyfinServerService.ACTION_RESTART_ALL, true));
+        // Stop only asks; the service is told from the question
+        views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcast(context, 107, ACTION_ASK_STOP));
+        if (size != WidgetFormat.Size.LARGE) return views;
+
+        int streams = status.running ? sStreams : -1;
+        views.setTextViewText(R.id.widget_streams, streams < 0 ? "\u2014" : String.valueOf(streams));
+        views.setTextViewText(R.id.widget_streams_label, streams == 1 ? "stream playing" : "streams playing");
+        views.setTextViewText(R.id.widget_temp, Float.isNaN(status.celsius)
+                ? "\u2014" : Math.round(status.celsius) + "\u00b0");
+        views.setTextViewText(R.id.widget_temp_label, "battery temperature");
+
+        WidgetFormat.Storage level = WidgetFormat.storage(status.free, status.total);
+        RemoteViews tile = new RemoteViews(context.getPackageName(),
+                level == WidgetFormat.Storage.CRITICAL ? R.layout.widget_storage_critical
+                        : level == WidgetFormat.Storage.LOW ? R.layout.widget_storage_low
+                        : R.layout.widget_storage_normal);
+        tile.setTextViewText(R.id.widget_storage_title, level == WidgetFormat.Storage.CRITICAL ? "Storage almost full"
+                : level == WidgetFormat.Storage.LOW ? "Storage running low" : "Storage");
+        if (status.total > 0) {
+            tile.setProgressBar(R.id.widget_storage_bar, 1000,
+                    (int) ((status.total - status.free) * 1000 / status.total), false);
+            tile.setTextViewText(R.id.widget_storage_text, Formatter.formatShortFileSize(context, status.free)
+                    + " free of " + Formatter.formatShortFileSize(context, status.total));
+        }
+        views.removeAllViews(R.id.widget_storage_slot);
+        views.addView(R.id.widget_storage_slot, tile);
+        return views;
+    }
+
+    private static void show(RemoteViews views, int id, boolean visible) {
+        views.setViewVisibility(id, visible ? View.VISIBLE : View.GONE);
+    }
+
+    /** The h and m at half the size of the figures. */
+    private static CharSequence smallUnits(String text) {
+        SpannableString spanned = new SpannableString(text);
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == 'h' || c == 'm') {
+                spanned.setSpan(new RelativeSizeSpan(0.55f), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return spanned;
+    }
+
+    private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+
+    private static PendingIntent activity(Context context, int code, Intent intent) {
+        return PendingIntent.getActivity(context, code, intent, FLAGS);
+    }
+
+    private static PendingIntent broadcast(Context context, int code, String action) {
+        return PendingIntent.getBroadcast(context, code,
+                new Intent(context, FishbowlWidgetProvider.class).setAction(action), FLAGS);
+    }
+
+    private static PendingIntent service(Context context, int code, String action, boolean foreground) {
+        Intent intent = new Intent(context, JellyfinServerService.class).setAction(action);
+        return foreground ? PendingIntent.getForegroundService(context, code, intent, FLAGS)
+                : PendingIntent.getService(context, code, intent, FLAGS);
+    }
+
+    /**
+     * Asks the server how many streams are playing and redraws, off the main thread. The service
+     * calls this each minute, which also moves the uptime on.
+     */
+    public static void refresh(Context context) {
+        refresh(context, null);
+    }
+
+    private static void refresh(Context context, Runnable done) {
+        Context app = context.getApplicationContext();
+        sAsyncExecutor.execute(() -> {
+            try {
+                if (AppWidgetManager.getInstance(app)
+                        .getAppWidgetIds(new ComponentName(app, FishbowlWidgetProvider.class)).length > 0) {
+                    sStreams = PlayingCount.read(app);
+                    updateAllWidgets(app);
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Widget refresh failed: " + e.getMessage());
+            } finally {
+                if (done != null) done.run();
+            }
+        });
     }
 
     /** The step the server is on, worded as on the app's Home screen. */
@@ -174,20 +300,6 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static void showState(RemoteViews views, String chip, int chipBackground, String chipText,
-            String title, String subtitle) {
-        views.setTextViewText(R.id.widget_chip, chip);
-        views.setInt(R.id.widget_chip, "setBackgroundResource", chipBackground);
-        views.setTextColor(R.id.widget_chip, Color.parseColor(chipText));
-        views.setTextViewText(R.id.widget_title, title);
-        views.setTextViewText(R.id.widget_subtitle, subtitle);
-    }
-
-    private static void styleButton(RemoteViews views, int button, boolean active, int background, String text) {
-        views.setInt(button, "setBackgroundResource", active ? background : R.drawable.widget_btn_disabled);
-        views.setTextColor(button, Color.parseColor(active ? text : "#767688"));
-    }
-
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
@@ -199,7 +311,17 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         // Security: Widget control actions are executed strictly via explicit PendingIntents
         // to JellyfinServerService (exported="false"). The broadcast receiver handles only
         // layout refresh and launcher lifecycle events.
-        if (ACTION_PIN_WIDGET.equals(action)) {
+        // Asking and taking it back only redraw, so it does no harm that other apps can send these
+        if (ACTION_ASK_STOP.equals(action)) {
+            sAskingUntil = SystemClock.elapsedRealtime() + ASK_MS;
+            updateAllWidgets(context);
+            PendingResult result = goAsync();
+            refresh(context, result::finish);
+            sWidgetHandler.postDelayed(() -> updateAllWidgets(context.getApplicationContext()), ASK_MS + 100);
+        } else if (ACTION_KEEP_RUNNING.equals(action)) {
+            sAskingUntil = 0;
+            updateAllWidgets(context);
+        } else if (ACTION_PIN_WIDGET.equals(action)) {
             Log.i(TAG, "Requesting launcher to pin Fishbowl widget");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try {
@@ -238,28 +360,5 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         private static String getLanAddress() {
         String ip = NetworkUtils.getRawLanIp();
         return (ip != null ? ip : "127.0.0.1") + ":8096";
-    }
-
-    public static String formatSpeed(long bytesPerSec) {
-        if (bytesPerSec <= 0) return "0 B/s";
-        if (bytesPerSec < 1024) return bytesPerSec + " B/s";
-        if (bytesPerSec < 1024 * 1024) return String.format(Locale.US, "%.1f KB/s", bytesPerSec / 1024.0);
-        return String.format(Locale.US, "%.2f MB/s", bytesPerSec / (1024.0 * 1024.0));
-    }
-
-    private static void updateStatusWidgetsOnly(Context context) {
-        if (context == null) return;
-        try {
-            AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-            ComponentName cn = new ComponentName(context, FishbowlWidgetProvider.class);
-            int[] ids = mgr.getAppWidgetIds(cn);
-            if (ids != null && ids.length > 0) {
-                for (int id : ids) {
-                    updateAppWidget(context, mgr, id);
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "updateStatusWidgetsOnly failed: " + t.getMessage());
-        }
     }
 }

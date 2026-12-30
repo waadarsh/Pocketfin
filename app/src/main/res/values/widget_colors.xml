@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#1D1828</color>
+    <color name="widget_tile">#2A2338</color>
+    <color name="widget_primary">#DDB8FF</color>
+    <color name="widget_on_primary">#3D1463</color>
+    <color name="widget_secondary">#4A3D5E</color>
+    <color name="widget_on_secondary">#EADCFF</color>
+    <color name="widget_dim">#C3B8D2</color>
+    <color name="widget_text">#EDE6F3</color>
+    <color name="widget_running">#8CE0AE</color>
+    <color name="widget_on_running">#00391F</color>
+    <color name="widget_idle">#57545E</color>
+    <color name="widget_on_idle">#D6D3DC</color>
+    <color name="widget_busy">#A8D0FF</color>
+    <color name="widget_on_busy">#00315B</color>
+    <color name="widget_danger">#FFB4AB</color>
+    <color name="widget_on_danger">#690005</color>
+    <color name="widget_stop">#93000A</color>
+    <color name="widget_on_stop">#FFDAD6</color>
+    <color name="widget_low">#FFB870</color>
+    <color name="widget_critical">#FF5449</color>
+    <color name="widget_critical_text">#FF8A80</color>
+</resources>

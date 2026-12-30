@@ -63,6 +63,7 @@ public class JellyfinServerService extends Service implements JellyfinController
         @Override
         public void run() {
             healthAlerts.check(controller.getState());
+            com.fishbowl.app.widget.FishbowlWidgetProvider.refresh(JellyfinServerService.this);
             lockHandler.postDelayed(this, HEALTH_CHECK_MS);
         }
     };
