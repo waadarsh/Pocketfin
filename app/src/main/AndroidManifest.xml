@@ -141,6 +141,7 @@
         <!-- Phase 10: Android Home Screen Widget Provider -->
         <receiver
             android:name="com.fishbowl.app.widget.FishbowlWidgetProvider"
+            android:label="Pocketfin"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -148,6 +149,28 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/fishbowl_widget_info" />
+        </receiver>
+        <receiver
+            android:name="com.fishbowl.app.widget.FishbowlWidgetProvider$Small"
+            android:label="Pocketfin small"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_small" />
+        </receiver>
+        <receiver
+            android:name="com.fishbowl.app.widget.FishbowlWidgetProvider$Large"
+            android:label="Pocketfin large"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_large" />
         </receiver>
 
 

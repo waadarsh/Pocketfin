@@ -34,6 +34,8 @@ import com.fishbowl.app.PlayingCount;
 import com.termux.R;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,6 +65,21 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
     private static final long ASK_MS = 15_000;
     private static volatile long sAskingUntil;
     private static volatile int sStreams = -1;
+
+    /** The same widget under other names, so that the picker offers each size. */
+    public static final class Small extends FishbowlWidgetProvider {}
+
+    public static final class Large extends FishbowlWidgetProvider {}
+
+    private static int[] ids(Context context, AppWidgetManager manager) {
+        List<Integer> found = new ArrayList<>();
+        for (Class<?> kind : new Class<?>[] {FishbowlWidgetProvider.class, Small.class, Large.class}) {
+            for (int id : manager.getAppWidgetIds(new ComponentName(context, kind))) found.add(id);
+        }
+        int[] ids = new int[found.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = found.get(i);
+        return ids;
+    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -277,8 +294,7 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         Context app = context.getApplicationContext();
         sAsyncExecutor.execute(() -> {
             try {
-                if (AppWidgetManager.getInstance(app)
-                        .getAppWidgetIds(new ComponentName(app, FishbowlWidgetProvider.class)).length > 0) {
+                if (ids(app, AppWidgetManager.getInstance(app)).length > 0) {
                     sStreams = PlayingCount.read(app);
                     updateAllWidgets(app);
                 }
@@ -352,13 +368,7 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
         if (context == null) return;
         try {
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-            ComponentName cn = new ComponentName(context, FishbowlWidgetProvider.class);
-            int[] ids = mgr.getAppWidgetIds(cn);
-            if (ids != null && ids.length > 0) {
-                for (int id : ids) {
-                    updateAppWidget(context, mgr, id);
-                }
-            }
+            for (int id : ids(context, mgr)) updateAppWidget(context, mgr, id);
         } catch (Throwable t) {
             Log.w(TAG, "updateAllWidgets failed: " + t.getMessage());
         }

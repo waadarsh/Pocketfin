@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_card" android:orientation="vertical" android:padding="11dp" android:gravity="center_horizontal">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ImageView android:id="@+id/widget_shape" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/widget_shape_running" android:contentDescription="@null" />
+            <ProgressBar style="?android:attr/progressBarStyle" android:id="@+id/widget_spin_slow" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminateOnly="true" android:indeterminateDrawable="@drawable/widget_spin_slow" android:maxWidth="200dp" android:maxHeight="200dp" android:visibility="gone" />
+            <ProgressBar style="?android:attr/progressBarStyle" android:id="@+id/widget_spin_fast" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminateOnly="true" android:indeterminateDrawable="@drawable/widget_spin_fast" android:maxWidth="200dp" android:maxHeight="200dp" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_sail" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/widget_sail_running" android:contentDescription="@null" />
+        </FrameLayout>
+    <TextView android:id="@+id/widget_uptime" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:gravity="center" android:layout_marginTop="4dp" android:visibility="visible" android:text="9h" />
+    <TextView android:id="@+id/widget_word" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" android:textSize="18sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:gravity="center" android:layout_marginTop="4dp" android:text="Stopped" android:visibility="gone" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="5dp">
+        <LinearLayout android:id="@+id/widget_btn_start" android:layout_height="match_parent" android:background="@drawable/widget_bg_pill_primary" android:gravity="center" android:orientation="horizontal" android:layout_width="match_parent" android:visibility="gone" >
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginEnd="8dp" android:src="@drawable/widget_ic_play" android:contentDescription="@null" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_on_primary" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:text="Start" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_btn_web" android:layout_height="match_parent" android:background="@drawable/widget_bg_pill_primary" android:gravity="center" android:orientation="horizontal" android:layout_width="match_parent" android:visibility="visible">
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginEnd="8dp" android:src="@drawable/widget_ic_open" android:contentDescription="@null" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_on_primary" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:text="Open" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_btn_busy" android:layout_height="match_parent" android:background="@drawable/widget_bg_pill_secondary" android:gravity="center" android:orientation="horizontal" android:layout_width="match_parent" android:visibility="gone">
+            
+            <TextView android:id="@+id/widget_busy_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_on_secondary" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:text="Starting…" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
