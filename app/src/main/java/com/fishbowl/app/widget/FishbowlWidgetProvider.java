@@ -165,10 +165,17 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
             return views;
         }
 
+        boolean busy = status.starting || status.stopping;
         views.setImageViewResource(R.id.widget_shape,
-                status.running ? R.drawable.widget_shape_running
-                        : status.starting || status.stopping ? R.drawable.widget_shape_busy
-                        : status.problem ? R.drawable.widget_shape_problem : R.drawable.widget_shape_stopped);
+                status.problem ? R.drawable.widget_shape_problem : R.drawable.widget_shape_stopped);
+        views.setImageViewResource(R.id.widget_sail,
+                status.running ? R.drawable.widget_sail_running
+                        : busy ? R.drawable.widget_sail_busy
+                        : status.problem ? R.drawable.widget_sail_problem : R.drawable.widget_sail_stopped);
+        // The cookie turns slowly while the server runs and quickly while it is starting or stopping
+        show(views, R.id.widget_shape, !status.running && !busy);
+        show(views, R.id.widget_spin_slow, status.running);
+        show(views, R.id.widget_spin_fast, busy);
         String word = status.starting ? "Starting" : status.stopping ? "Stopping"
                 : status.problem ? "Problem" : "Stopped";
         views.setViewVisibility(R.id.widget_uptime, status.running ? View.VISIBLE : View.GONE);
