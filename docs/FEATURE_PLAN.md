@@ -135,6 +135,9 @@ Status: released as 1.10.0. Partly tested on the S23; the restore stepper has no
 1.10.1 (released): dialog fixes. Report a bug uses the app's own style, long choice lists wrap, and fields and
 Cancel buttons match the rest of the app.
 
+1.11.0 (released): a redesigned home screen widget in small, medium and large sizes. The large size and the
+two last picker fixes have not been checked on a phone, and Stop has not been tried while something plays.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
