@@ -1016,6 +1016,7 @@ public class JellyfinController {
             // §2: Merge stdout+stderr to prevent blocked pipe
             pb.redirectErrorStream(true);
 
+            ServerPrograms.killOrphanedTranscoders();
             final Process process = pb.start();
             try {
                 java.lang.reflect.Field f = process.getClass().getDeclaredField("pid");
@@ -1072,6 +1073,7 @@ public class JellyfinController {
         processWorkers.execute(() -> {
             try {
                 int exitCode = process.waitFor();
+                ServerPrograms.killOrphanedTranscoders();
                 synchronized (JellyfinController.this) {
                     if (process != jellyfinProcess) return; // stale
                     lastExitCode = exitCode;

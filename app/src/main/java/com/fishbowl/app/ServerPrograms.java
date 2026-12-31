@@ -9,7 +9,11 @@ import com.termux.shared.termux.TermuxConstants;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Android only lets an app targeting 29 or higher start programs that came inside its APK. The
@@ -48,9 +52,97 @@ public final class ServerPrograms {
         }
     }
 
-    /** Ends a server of ours that outlived the app process. */
+    /** Ends a server of ours that outlived the app process, and then what it was running. */
     public static void killLeftoverServer() {
-        for (int pid : serverProcesses()) android.os.Process.killProcess(pid);
+        List<Integer> servers = serverProcesses();
+        for (int pid : servers) android.os.Process.killProcess(pid);
+        // Its programs are orphans only once it has gone
+        for (int waited = 0; waited < 20 && !servers.isEmpty() && !serverProcesses().isEmpty(); waited++) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        killOrphanedTranscoders();
+    }
+
+    /** One process as /proc shows it. */
+    static final class Running {
+        final int parent;
+        final String cmdline;
+
+        Running(int parent, String cmdline) {
+            this.parent = parent;
+            this.cmdline = cmdline;
+        }
+    }
+
+    /**
+     * Ends FFmpeg, ffprobe and their helpers left behind by a server that has died. Android only
+     * shows us our own processes, and one of these whose parent is still there is left alone.
+     */
+    public static void killOrphanedTranscoders() {
+        Map<Integer, Running> running = new HashMap<>();
+        File[] processes = new File("/proc").listFiles();
+        if (processes == null) return;
+        for (File process : processes) {
+            try {
+                int pid = Integer.parseInt(process.getName());
+                if (pid == android.os.Process.myPid()) {
+                    running.put(pid, new Running(0, ""));
+                    continue;
+                }
+                String stat = readStart(new File(process, "stat"));
+                int parent = Integer.parseInt(stat.substring(stat.lastIndexOf(')') + 2).split(" ")[1]);
+                running.put(pid, new Running(parent, readStart(new File(process, "cmdline"))));
+            } catch (Exception ignored) {
+                // not a process folder, or it has already exited
+            }
+        }
+        for (int pid : orphanedTranscoders(running)) {
+            Log.i(TAG, "Ending a leftover transcoding process " + pid);
+            android.os.Process.killProcess(pid);
+        }
+    }
+
+    /** The orphans among our transcoding programs, and everything they started. */
+    static Set<Integer> orphanedTranscoders(Map<Integer, Running> running) {
+        Set<Integer> found = new HashSet<>();
+        for (Map.Entry<Integer, Running> entry : running.entrySet()) {
+            int parent = entry.getValue().parent;
+            boolean orphan = parent == 1 || !running.containsKey(parent);
+            if (orphan && isTranscoder(entry.getValue().cmdline)) found.add(entry.getKey());
+        }
+        boolean added = !found.isEmpty();
+        while (added) {
+            added = false;
+            for (Map.Entry<Integer, Running> entry : running.entrySet()) {
+                if (found.contains(entry.getValue().parent)) added |= found.add(entry.getKey());
+            }
+        }
+        return found;
+    }
+
+    /** Jellyfin's FFmpeg or ffprobe, the launcher script in front of it, or {@link VideoPipe}. */
+    static boolean isTranscoder(String cmdline) {
+        String[] args = cmdline.split("\0");
+        for (int i = 0; i < args.length; i++) {
+            // The program itself, or the script a shell was given
+            if ((i == 0 || (i == 1 && args[0].endsWith("sh")))
+                    && args[i].matches(".*/opt/jellyfin/bin/ff(mpeg|probe)(\\.bin)?")) return true;
+            if (args[i].equals("com.fishbowl.app.VideoPipe")) return true;
+        }
+        return false;
+    }
+
+    private static String readStart(File file) throws java.io.IOException {
+        byte[] buffer = new byte[4096];
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            int length = in.read(buffer);
+            return new String(buffer, 0, Math.max(0, length));
+        }
     }
 
     public static boolean hasServerProcess() {
@@ -66,12 +158,7 @@ public final class ServerPrograms {
             try {
                 int pid = Integer.parseInt(process.getName());
                 if (pid == android.os.Process.myPid()) continue;
-                byte[] buffer = new byte[4096];
-                int length;
-                try (java.io.FileInputStream in = new java.io.FileInputStream(new File(process, "cmdline"))) {
-                    length = in.read(buffer);
-                }
-                if (new String(buffer, 0, Math.max(0, length)).contains("jellyfin.dll")) found.add(pid);
+                if (readStart(new File(process, "cmdline")).contains("jellyfin.dll")) found.add(pid);
             } catch (Exception ignored) {
                 // not a process folder, or it has already exited
             }
