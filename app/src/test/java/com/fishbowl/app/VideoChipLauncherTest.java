@@ -220,6 +220,13 @@ public class VideoChipLauncherTest {
     }
 
     @Test
+    public void asksTheChipForHevcThroughItsNativeInterface() throws Exception {
+        String last = transcode("h264", null, false, "libx265");
+        assertTrue(last, last.contains("hevc_mediacodec -ndk_codec 1 -ndk_async 1"));
+        assertTrue(!transcode("h264").contains("-ndk_codec"));
+    }
+
+    @Test
     public void leavesOtherFormatsToTheProcessorToDecode() throws Exception {
         String last = transcode("mpeg2video");
         assertTrue(last, last.startsWith("-i in.mkv"));
