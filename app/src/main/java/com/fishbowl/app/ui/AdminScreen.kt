@@ -277,7 +277,9 @@ private fun ServerState(ui: AdminUi, modifier: Modifier = Modifier) {
         when {
             !ui.answering -> StatusRow("Server not answering", "Trying again. Start it from Home if it is stopped.", Status.Off)
             ui.unread -> StatusRow("Server running", "Part of this could not be read. Trying again.", Status.Warn)
-            ui.live -> StatusRow("Server running", "Live: changes show as they happen", Status.Live)
+            ui.live -> RestingPulse(Status.Live) {
+                StatusRow("Server running", "Live: changes show as they happen", Status.Live)
+            }
             else -> StatusRow("Server running", "Not live just now; read again every few seconds", Status.Ok)
         }
     }

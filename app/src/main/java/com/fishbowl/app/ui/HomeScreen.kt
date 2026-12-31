@@ -419,7 +419,8 @@ private fun StatusCard(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
                     horizontalArrangement = Arrangement.spacedBy(Dimens.xs),
                 ) {
                     // The title says the state, so the dot needs no words of its own
-                    StatusDot(statusMark(ui.status), contentDescription = null)
+                    val mark = statusMark(ui.status)
+                    RestingPulse(mark) { StatusDot(mark, contentDescription = null) }
                     Text(
                         if (ui.status == ServerStatus.RUNNING && ui.uptime.isNotEmpty()) "Up ${ui.uptime}"
                         else "Jellyfin on this phone",
