@@ -6,7 +6,6 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
         <FrameLayout android:layout_width="68dp" android:layout_height="match_parent" >
             <ImageView android:id="@+id/widget_shape" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/widget_shape_stopped" android:contentDescription="@null" />
-            <ProgressBar style="?android:attr/progressBarStyle" android:id="@+id/widget_spin_slow" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminateOnly="true" android:indeterminateDrawable="@drawable/widget_spin_slow" android:maxWidth="200dp" android:maxHeight="200dp" android:visibility="gone" />
             <ProgressBar style="?android:attr/progressBarStyle" android:id="@+id/widget_spin_fast" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminateOnly="true" android:indeterminateDrawable="@drawable/widget_spin_fast" android:maxWidth="200dp" android:maxHeight="200dp" android:visibility="gone" />
             <ImageView android:id="@+id/widget_sail" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/widget_sail_stopped" android:contentDescription="@null" />
         </FrameLayout>
