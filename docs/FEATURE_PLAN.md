@@ -138,6 +138,10 @@ Cancel buttons match the rest of the app.
 1.11.0 (released): a redesigned home screen widget in small, medium and large sizes. The large size and the
 two last picker fixes have not been checked on a phone, and Stop has not been tried while something plays.
 
+1.12.0 (released): HDR video converted entirely on the chip (decode, tone map and resize, encode) with a live
+Video chip card on Home; layouts for landscape and tablets; the home screen widget refreshed off the screen's
+thread, which ended the tab lag; CPU and memory trends as areas. HDR conversion has only been run on the S23.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
