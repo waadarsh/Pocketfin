@@ -36,6 +36,7 @@ internal fun ServerPage(ui: AdminUi, actions: AdminActions, modifier: Modifier =
         General(ui.server, actions)
         ApiKeys(ui.apiKeys, actions)
         Plugins(ui.plugins, actions)
+        ServerExtrasLinks()
     }
 }
 
