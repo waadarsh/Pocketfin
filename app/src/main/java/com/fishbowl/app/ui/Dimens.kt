@@ -20,6 +20,8 @@ internal object Dimens {
     val successGlyph = 48.dp
     val primaryButton = 72.dp
     val button = 56.dp
+    val posterWidth = 128.dp
+    val posterHeight = 192.dp
     val chart = 140.dp
     /** Tall enough for the chart library to put four divisions on the value axis. */
     val chartTall = 180.dp
