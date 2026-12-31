@@ -91,6 +91,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import androidx.activity.BackEventCompat;
@@ -305,8 +307,10 @@ public final class FishbowlActivity extends AppCompatActivity
     private TextView homeDownloadsSummaryText;
     private TextView homeDownloadsCountBadge;
 
-    // High-performance background thread pool for smooth asynchronous operations
-    private final ExecutorService bgExecutor = Executors.newFixedThreadPool(3, new ThreadFactory() {
+    // High-performance background thread pool for smooth asynchronous operations.
+    // Work that arrives after the screen has closed (a late network report) is dropped, not thrown
+    private final ExecutorService bgExecutor = new ThreadPoolExecutor(3, 3, 0L, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(), new ThreadFactory() {
         private final AtomicInteger count = new AtomicInteger(1);
         @Override
         public Thread newThread(Runnable r) {
@@ -315,7 +319,7 @@ public final class FishbowlActivity extends AppCompatActivity
             t.setDaemon(true);
             return t;
         }
-    });
+    }, new ThreadPoolExecutor.DiscardPolicy());
 
     // Download Center Auto-Refresh Poller (Dynamic throttle: 1.5s active, 3.5s idle)
     private final Handler downloadAutoRefreshHandler = new Handler(Looper.getMainLooper());
