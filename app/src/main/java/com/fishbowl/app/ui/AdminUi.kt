@@ -107,4 +107,5 @@ interface AdminActions {
     fun deleteUser(id: String)
     fun quickConnect(id: String)
     fun chooseDeviceToSignOut()
+    fun showDeviceChecks()
 }
