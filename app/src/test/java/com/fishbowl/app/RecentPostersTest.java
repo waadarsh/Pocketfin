@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Queue;
 
 @RunWith(RobolectricTestRunner.class)
-public class HomePostersTest {
+public class RecentPostersTest {
 
     private final Queue<Runnable> work = new ArrayDeque<>();
     private long now;
@@ -29,7 +29,7 @@ public class HomePostersTest {
     private int pictures;
     private List<Poster> shown = Collections.emptyList();
 
-    private final HomePosters posters = new HomePosters(() -> !signedIn ? null : new HomePosters.Source() {
+    private final RecentPosters posters = new RecentPosters(() -> !signedIn ? null : new RecentPosters.Source() {
         @Override
         public String get(String path) throws IOException {
             if (failure != null) throw failure;
@@ -70,11 +70,11 @@ public class HomePostersTest {
         assertEquals("Film", shown.get(0).getTitle());
         assertNotNull(shown.get(0).getImage());
 
-        now = HomePosters.FRESH_MS - 1;
+        now = RecentPosters.FRESH_MS - 1;
         update(true, true);
         assertTrue(work.isEmpty());
 
-        now = HomePosters.FRESH_MS;
+        now = RecentPosters.FRESH_MS;
         update(true, true);
         run();
         assertEquals(2, reads);
@@ -94,7 +94,7 @@ public class HomePostersTest {
         update(true, true);
         run();
         failure = new IOException("down");
-        now = HomePosters.FRESH_MS;
+        now = RecentPosters.FRESH_MS;
         update(true, true);
         run();
         assertEquals(1, shown.size());
@@ -105,7 +105,7 @@ public class HomePostersTest {
         update(true, true);
         run();
         failure = new ServerApi.Refused("GET", "/Users", 401, "");
-        now = HomePosters.FRESH_MS;
+        now = RecentPosters.FRESH_MS;
         update(true, true);
         run();
         assertTrue(shown.isEmpty());

@@ -40,7 +40,7 @@ data class Poster(
 /** The recently added movies and episodes. Draws nothing while there are none. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PosterSection(posters: List<Poster>, modifier: Modifier = Modifier) {
+internal fun PosterSection(posters: List<Poster>, openable: Boolean, modifier: Modifier = Modifier) {
     if (posters.isEmpty()) return
     val context = LocalContext.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
@@ -56,7 +56,8 @@ internal fun PosterSection(posters: List<Poster>, modifier: Modifier = Modifier)
             PosterCard(
                 poster,
                 Modifier.maskClip(MaterialTheme.shapes.extraLarge)
-                    .clickable(onClickLabel = "Open in Jellyfin") {
+                    // An item opens in the web client, so without it the poster only shows
+                    .clickable(enabled = openable, onClickLabel = "Open in Jellyfin") {
                         JellyfinLinks.openItem(context, poster.id, poster.serverId)
                     },
             )

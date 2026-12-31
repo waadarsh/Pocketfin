@@ -285,6 +285,14 @@ final class ServerApi {
         return new Request("POST", "/Users/" + id + "/Policy", next.put("EnabledFolders", folders).toString());
     }
 
+    /**
+     * The user's policy as it is now. The server replaces the whole of it when sent one, so a change
+     * made from what a screen read earlier would undo whatever changed since.
+     */
+    static JSONObject policy(ServerApi api, String id) throws IOException, JSONException {
+        return new JSONObject(api.get("/Users/" + id)).getJSONObject("Policy");
+    }
+
     // Quick Connect
 
     /** Signs the device that shows {@code code} in as that user. */

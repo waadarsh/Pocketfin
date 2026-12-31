@@ -140,6 +140,7 @@ final class ServerSettingsScreen {
 
     private void keepWebClient(boolean on) {
         WebClient.setOn(activity, on);
+        activity.ui.setWebClientOff(!on);
         ServerInfoRow now = activity.ui.getServer();
         if (now != null) {
             activity.ui.setServer(new ServerInfoRow(now.getName(), now.getLanguage(), now.getCountry(),
@@ -229,7 +230,9 @@ final class ServerSettingsScreen {
         d.button("Create", ButtonKind.PRIMARY, () -> {
             String name = app.getValue().trim();
             // The name these screens look for is theirs alone
-            if (!name.isEmpty() && !name.equalsIgnoreCase(ServerApi.KEY_APP)) {
+            if (name.equalsIgnoreCase(ServerApi.KEY_APP)) {
+                Toast.makeText(activity, "That name is Pocketfin's own, choose another", Toast.LENGTH_LONG).show();
+            } else if (!name.isEmpty()) {
                 AppLock.confirm(activity, "Make an API key",
                         () -> activity.change(api -> api.send(ServerSettings.createKey(name))));
             }
@@ -277,7 +280,8 @@ final class ServerSettingsScreen {
         for (ServerSettings.Permission permission : ServerSettings.PERMISSIONS) {
             // Jellyfin refuses to turn an administrator off, or to be left without one
             if (permission.key.equals("IsAdministrator") && lastAdmin) continue;
-            if (permission.key.equals("IsDisabled") && user.admin) continue;
+            // Wrong passwords can turn even an administrator off, so turning one on again stays possible
+            if (permission.key.equals("IsDisabled") && user.admin && !user.policy.optBoolean("IsDisabled")) continue;
             if (!user.policy.has(permission.key)) continue;
             d.toggle(permission.title, permission.detail, user.policy.optBoolean(permission.key),
                     on -> changed.put(permission.key, on));
@@ -286,7 +290,7 @@ final class ServerSettingsScreen {
         d.button("Save", ButtonKind.PRIMARY, () -> {
             if (changed.isEmpty()) return;
             AppLock.confirm(activity, "Change permissions", () -> activity.change(
-                    api -> api.send(ServerSettings.setPermissions(user.id, user.policy, changed))));
+                    api -> api.send(ServerSettings.setPermissions(user.id, ServerApi.policy(api, user.id), changed))));
         });
         d.show();
     }

@@ -65,7 +65,9 @@ class AdminUi {
     var log by mutableStateOf<List<LogRow>?>(null)
     var disks by mutableStateOf<List<DiskRow>?>(null)
     var counts by mutableStateOf<List<CountRow>?>(null)
-    var recent by mutableStateOf(emptyList<String>())
+    var posters by mutableStateOf(emptyList<Poster>())
+    /** Whether the owner has turned the web client off. */
+    var webClientOff by mutableStateOf(false)
     var seen by mutableStateOf<List<SeenRow>?>(null)
 
     /** Whether the server answered the last time it was asked. */

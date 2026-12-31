@@ -85,7 +85,7 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
     Surface(modifier.fillMaxSize()) {
         Box {
             if (ui.stage != AdminStage.READY) {
-                Page(actions, wide = false) { Gate(ui.stage, actions) }
+                Page(actions, wide = false) { Gate(ui.stage, ui.webClientOff, actions) }
             } else {
                 FrostSource {
                     PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true, upright = useRail()) { page ->
@@ -137,7 +137,7 @@ private fun Page(
 /** What stands in the way: a server that is off, not set up, or not signed in to. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Gate(stage: AdminStage, actions: AdminActions, modifier: Modifier = Modifier) {
+private fun Gate(stage: AdminStage, webClientOff: Boolean, actions: AdminActions, modifier: Modifier = Modifier) {
     if (stage == AdminStage.LOADING || stage == AdminStage.READY) {
         LoadingIndicator(modifier.size(Dimens.statusBadge))
         return
@@ -159,6 +159,11 @@ private fun Gate(stage: AdminStage, actions: AdminActions, modifier: Modifier = 
                 )
                 Button(onClick = actions::signIn) { Text("Sign in") }
             }
+        }
+        // The switch is on the Server page, which cannot be reached from here: someone who has
+        // forgotten the password needs the web pages to get it back
+        if (webClientOff && stage != AdminStage.SETUP) {
+            TextButton(onClick = { actions.setWebClient(true) }) { Text("Turn the web client back on") }
         }
     }
 }
@@ -253,10 +258,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
     val history = remember(ui) {
         movableContentOf {
             val waiting = !ui.unread
-            if (ui.recent.isNotEmpty()) {
-                Heading("Recently added")
-                Group { ui.recent.forEach { SettingRow(it, null) } }
-            }
+            PosterSection(ui.posters, openable = !ui.webClientOff)
             ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
                 Heading("Users")
                 Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
