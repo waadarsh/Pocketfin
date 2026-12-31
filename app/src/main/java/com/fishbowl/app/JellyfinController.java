@@ -921,7 +921,6 @@ public class JellyfinController {
             if (!dataDir.exists()) {
                 dataDir.mkdirs();
             }
-            BackupRestoreManager.autoRestoreJellyfinDatabaseIfNeeded(ctx != null ? ctx : appContext);
             JellyfinBootstrapper.ensureNativeLibrarySymlinks();
             JellyfinBootstrapper.deployAlignedWebp(ctx != null ? ctx : appContext);
             VideoChip.deploy(ctx != null ? ctx : appContext);
