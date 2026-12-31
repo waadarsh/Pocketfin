@@ -32,6 +32,11 @@ public class VideoChipLauncherTest {
     }
 
     private String transcode(String format, String filter, boolean noOpenCl) throws Exception {
+        return transcode(format, filter, noOpenCl, "libx264");
+    }
+
+    private String transcode(String format, String filter, boolean noOpenCl, String encoder,
+            String... output) throws Exception {
         File root = folder.newFolder();
         File bin = new File(root, "bin");
         assertTrue(bin.mkdirs());
@@ -49,8 +54,9 @@ public class VideoChipLauncherTest {
         write(new File(broken, "head"), "#!/bin/sh\necho 'head: Permission denied' >&2\nexit 126\n");
 
         List<String> command = new java.util.ArrayList<>(java.util.Arrays.asList(
-                "sh", bin.getPath().replace('\\', '/') + "/ffmpeg", "-i", "in.mkv", "-codec:v:0", "libx264"));
+                "sh", bin.getPath().replace('\\', '/') + "/ffmpeg", "-i", "in.mkv", "-codec:v:0", encoder));
         if (filter != null) command.addAll(java.util.Arrays.asList("-vf", filter));
+        command.addAll(java.util.Arrays.asList(output));
         command.add("out.ts");
         ProcessBuilder run = new ProcessBuilder(command);
         run.redirectErrorStream(true);
@@ -201,6 +207,16 @@ public class VideoChipLauncherTest {
             assertTrue(last, last.contains("-c:v " + format + "_mediacodec -i in.mkv"));
             assertTrue(last, last.contains("h264_mediacodec"));
         }
+    }
+
+    @Test
+    public void repeatsTheH264HeadersInMpegTsSegments() throws Exception {
+        String repeat = " -flags:v +global_header -bsf:v dump_extra=freq=keyframe out.ts";
+        String last = transcode("h264", null, false, "libx264", "-hls_segment_type", "mpegts");
+        assertTrue(last, last.endsWith(repeat));
+        // Fragmented MP4 keeps them in its first part, and the chip's HEVC cannot be mended this way
+        assertTrue(!transcode("h264", null, false, "libx264", "-hls_segment_type", "fmp4").contains("dump_extra"));
+        assertTrue(!transcode("h264", null, false, "libx265", "-hls_segment_type", "mpegts").contains("dump_extra"));
     }
 
     @Test

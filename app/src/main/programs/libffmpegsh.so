@@ -275,6 +275,14 @@ if [ $mode = pipe ]; then
     exec "$real" "$@"
 fi
 
+# The chip's encoder writes H.264's decoding headers once, at the very start, so no later MPEG-TS
+# segment can be decoded on its own: a seek or a resume into one fails. Asking for the headers
+# separately lets FFmpeg repeat them on every keyframe.
+ts=0 headers=0
+for arg in "$@"; do
+    [ "$arg" = mpegts ] && ts=1
+done
+
 # Rebuild the argument list in place: every argument is shifted off the front and appended again
 count=$# drop=0 codec_next=0 filter_next=0 added_decoder=0
 [ $scaler = gpu ] && export LD_LIBRARY_PATH="$gpu_libs"
@@ -300,6 +308,7 @@ while [ $count -gt 0 ]; do
                     [ $v4l2 = 1 ] && set -- "$@" -preset veryfast
                 else
                     set -- "$@" h264_mediacodec
+                    headers=$ts
                     [ -z "$bitrate" ] && set -- "$@" -b:v "${maxrate:-4000000}"
                     [ -n "$rate" ] && set -- "$@" -r $rate
                     [ -n "$gop" ] && set -- "$@" -g $gop
@@ -348,6 +357,10 @@ while [ $count -gt 0 ]; do
             fi
             ;;
     esac
+    # Last, ahead of the output, so that these win over anything said about flags before
+    if [ $count = 0 ] && [ $headers = 1 ]; then
+        set -- "$@" -flags:v +global_header -bsf:v dump_extra=freq=keyframe
+    fi
     set -- "$@" "$arg"
 done
 
