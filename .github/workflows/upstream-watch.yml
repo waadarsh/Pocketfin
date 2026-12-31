@@ -1,0 +1,42 @@
+name: Upstream release watch
+
+# Opens one issue when Jellyfin or jellyfin-ffmpeg has a release newer than the one Pocketfin builds.
+# It changes nothing else: updating stays a manual build and a test on a phone.
+on:
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare with the newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          report() { # name, the version we build, upstream repository
+            latest=$(gh api "repos/$3/releases/latest" -q .tag_name)
+            latest=${latest#v}
+            echo "$1: we build $2, newest is ${latest}"
+            [ "${latest}" = "$2" ] && return 0
+            title="$1 ${latest} is out (Pocketfin builds $2)"
+            found=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title \
+              -q ".[] | select(.title | startswith(\"$1 ${latest} is out\")) | .title")
+            [ -n "${found}" ] && return 0
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "${title}" \
+              --body "Release notes: https://github.com/$3/releases/tag/v${latest}
+          Nothing was changed. To update: change the pinned version, run the build workflow, pack a runtime, test it on a phone."
+          }
+          jellyfin=$(jq -r '.jellyfin.version' runtime/versions.json)
+          packed=$(sed -n 's/^TERMUX_PKG_VERSION=//p' ffmpeg/pocketfin-ffmpeg/build.sh)
+          report Jellyfin "${jellyfin}" jellyfin/jellyfin
+          report "Jellyfin FFmpeg" "${packed%.*}-${packed##*.}" jellyfin/jellyfin-ffmpeg

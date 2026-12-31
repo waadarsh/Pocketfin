@@ -12,6 +12,8 @@ artifact (.github/workflows/ffmpeg-build.yml), which has opt/jellyfin (FFmpeg's 
 lib (the libraries it uses from Termux). Everything under opt/jellyfin/lib and opt/jellyfin/bin is
 replaced, and a library in lib with the same name is replaced by the new one.
 
+Give - for both <server dir> and <web dir> to keep the Jellyfin that is in the runtime and replace FFmpeg only.
+
 Run slim-bootstrap.py on the result, then pack-bootstrap.py.
 """
 import io
@@ -47,13 +49,17 @@ def main(args):
     if len(args) < 4:
         sys.exit(__doc__)
     server, web, inputs, output = args[0], args[1], args[2:-1], args[-1]
-    for folder in (server, web):
-        if not os.path.isdir(folder):
-            sys.exit("not a folder: " + folder)
-    if not os.path.isfile(os.path.join(server, "jellyfin.dll")):
-        sys.exit("no jellyfin.dll in " + server)
-    if not os.path.isfile(os.path.join(web, "index.html")):
-        sys.exit("no index.html in " + web)
+    keep = server == "-" and web == "-"
+    if keep and not ffmpeg:
+        sys.exit("nothing to replace")
+    if not keep:
+        for folder in (server, web):
+            if not os.path.isdir(folder):
+                sys.exit("not a folder: " + folder)
+        if not os.path.isfile(os.path.join(server, "jellyfin.dll")):
+            sys.exit("no jellyfin.dll in " + server)
+        if not os.path.isfile(os.path.join(web, "index.html")):
+            sys.exit("no index.html in " + web)
 
     source = tarfile.open(fileobj=io.BytesIO(read(inputs)))
     reference = source.getmember(TARGET + "/jellyfin.dll")
@@ -94,15 +100,17 @@ def main(args):
                 replaced.update("lib/" + name for name in names)
         for member in source:
             name = clean(member.name).rstrip("/")
-            if name == TARGET or name.startswith(TARGET + "/"):
+            if not keep and (name == TARGET or name.startswith(TARGET + "/")):
                 removed += 1
                 continue
             if ffmpeg and (name in replaced or posixpath.dirname(name) in ("opt/jellyfin/lib", "opt/jellyfin/bin")):
                 removed += 1
                 continue
             out.addfile(member, source.extractfile(member) if member.isreg() else None)
-        files = add_tree(server, TARGET)
-        files += add_tree(web, TARGET + "/jellyfin-web")
+        files = 0
+        if not keep:
+            files = add_tree(server, TARGET)
+            files += add_tree(web, TARGET + "/jellyfin-web")
         if ffmpeg:
             for root, _, names in os.walk(ffmpeg):
                 for name in sorted(names):
