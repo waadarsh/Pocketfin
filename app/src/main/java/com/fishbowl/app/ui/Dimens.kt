@@ -53,6 +53,7 @@ internal object Dimens {
 
     val barShadow = 6.dp
     val rim = 1.dp
+    val trendLine = 2.5.dp
     val navBadge = 40.dp
     /** How far from the end the log may be and still follow new lines. */
     val followSlack = 140.dp

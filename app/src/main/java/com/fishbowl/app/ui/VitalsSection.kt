@@ -26,7 +26,6 @@ import io.github.waadarsh.expressivecharts.GaugeChart
 import io.github.waadarsh.expressivecharts.Goal
 import io.github.waadarsh.expressivecharts.LineChart
 import io.github.waadarsh.expressivecharts.RollingNumber
-import io.github.waadarsh.expressivecharts.Sparkline
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -93,7 +92,7 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
             }
             Value(card)
             if (card.trend.size > 1) {
-                Sparkline(card.trend, Modifier.fillMaxWidth().height(Dimens.l * 2))
+                AreaTrend(card.trend, Modifier.fillMaxWidth().height(Dimens.l * 2))
             }
             Text(
                 card.sub,
