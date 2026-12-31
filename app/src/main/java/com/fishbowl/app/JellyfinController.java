@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *                        →STOPPING→STOPPED / FAILED / CRASHED / CRASH_LOOP
  *  - Health check = sole RUNNING signal; polling stops once healthy
  *  - Crash vs. normal-stop differentiation
- *  - Crash recovery: max 3 auto-retries, then CRASH_LOOP
+ *  - Crash recovery: max 3 auto-retries in 10 minutes, then CRASH_LOOP
  *  - STOP kills process tree (Jellyfin + child FFmpeg)
  *  - Port-conflict pre-check
  *  - Persistent Jellyfin data separated from replaceable runtime via --datadir
@@ -54,7 +54,6 @@ public class JellyfinController {
 
     private static final String TAG = "JellyfinController";
     private static final int MAX_LOG_CHARS      = 30_000;
-    private static final int MAX_AUTO_RESTARTS  = 3;
     private static final int HEALTH_INITIAL_DELAY_S = 2;
     private static final int HEALTH_PERIOD_S        = 3;
     private static final int STOP_TIMEOUT_S         = 15;
@@ -125,7 +124,27 @@ public class JellyfinController {
     private String  lastError;
     private String  bootstrapProgressMessage = "";
     private int     bootstrapProgressPercent = 0;
-    private final AtomicInteger autoRestartCount = new AtomicInteger(0);
+    private static final String RESTART_PREFS = "pocketfin_restarts";
+    private String restartTimes = ""; // used only until there is a context
+    private final RestartBudget restartBudget = new RestartBudget(new RestartBudget.Store() {
+        @Override
+        public String read() {
+            Context context = appContext;
+            return context == null ? restartTimes
+                    : context.getSharedPreferences(RESTART_PREFS, Context.MODE_PRIVATE).getString("times", "");
+        }
+
+        @Override
+        public void write(String times) {
+            Context context = appContext;
+            restartTimes = times;
+            // Saved before going on: the app process may die with the server
+            if (context != null) {
+                context.getSharedPreferences(RESTART_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("times", times).commit();
+            }
+        }
+    });
     private final AtomicInteger healthPollAttempt = new AtomicInteger(0);
     private long serverStartTimeMs = 0;
     private long startupStartTimeMs = 0;
@@ -335,7 +354,7 @@ public class JellyfinController {
         return preservedErrorLogs.size();
     }
 
-    public synchronized int getRestartCount()  { return autoRestartCount.get(); }
+    public synchronized int getRestartCount()  { return getAutoRestartCount(); }
     public synchronized long    getServerStartTimeMs() { return serverStartTimeMs; }
 
     public static long getAvailableInternalStorageMb() {
@@ -695,12 +714,7 @@ public class JellyfinController {
         // Counted at once, so the service stays up through the stopped moment in the middle
         restarts.incrementAndGet();
         executor.execute(() -> {
-            synchronized (JellyfinController.this) {
-                if (currentState == State.CRASH_LOOP) {
-                    autoRestartCount.set(0);
-                    appendLogLocked("Manual restart — crash loop counter reset");
-                }
-            }
+            restartBudget.clear(); // asked for by the owner
             try {
                 stopAndWait();
                 waitForPortRelease();
@@ -788,7 +802,7 @@ public class JellyfinController {
             } catch (Throwable ignored) {}
             synchronized (JellyfinController.this) {
                 if (currentState == State.CRASH_LOOP) {
-                    autoRestartCount.set(0);
+                    restartBudget.clear();
                     appendLogLocked("Crash loop manually reset & database verified — ready to start");
                     setStateLocked(State.STOPPED);
                 }
@@ -804,19 +818,20 @@ public class JellyfinController {
     }
 
     public int getAutoRestartCount() {
-        return autoRestartCount.get();
+        return restartBudget.used(System.currentTimeMillis());
     }
 
-    public int incrementAutoRestartCountForTest() {
-        return autoRestartCount.incrementAndGet();
+    /** The number of the restart taken, or 0 when none is left. */
+    int takeAutoRestartForTest() {
+        return restartBudget.take(System.currentTimeMillis());
     }
 
     public void resetAutoRestartCountForTest() {
-        autoRestartCount.set(0);
+        restartBudget.clear();
     }
 
     public static int getMaxAutoRestarts() {
-        return MAX_AUTO_RESTARTS;
+        return RestartBudget.MAX;
     }
 
     // ── Launch ─────────────────────────────────────────────────────────────────
@@ -1158,7 +1173,6 @@ public class JellyfinController {
                 // 2. HTTP Readiness Confirmation (HTTP 200 on /system/info/public)
                 if (ready && currentState == State.STARTING) {
                     lastSuccessfulHealthCheckMs = System.currentTimeMillis();
-                    autoRestartCount.set(0); // successful start resets crash counter
                     appendLogLocked("Public System Info -> HTTP 200 JSON - server is RUNNING (READY)");
                     setStateLocked(State.RUNNING);
                     // §3/§12: Stop polling once healthy — avoid unnecessary background polling
@@ -1298,33 +1312,20 @@ public class JellyfinController {
                 boolean healed = BackupRestoreManager.verifyAndHealJellyfinDatabase(ctx != null ? ctx : appContext);
                 if (healed) {
                     synchronized (this) {
-                        appendLogLocked("Database auto-healed successfully. Resetting crash counter.");
+                        appendLogLocked("Database auto-healed successfully.");
                     }
-                    autoRestartCount.set(0);
                 }
             }
         } catch (Throwable t) {
             Log.w(TAG, "Database recovery error during crash handling: " + t.getMessage());
         }
 
-        int attempt = autoRestartCount.incrementAndGet();
-        if (attempt > MAX_AUTO_RESTARTS) {
-            // Check if database was malformed and attempt last-resort healing before locking
-            try {
-                boolean healed = BackupRestoreManager.verifyAndHealJellyfinDatabase(ctx != null ? ctx : appContext);
-                if (healed) {
-                    synchronized (this) {
-                        appendLogLocked("Last-resort database healing succeeded. Retrying server launch...");
-                    }
-                    autoRestartCount.set(0);
-                    launchServer(ctx);
-                    return;
-                }
-            } catch (Throwable ignored) {}
-
+        // A repaired or healthy database gives no restarts back, or the limit would never hold
+        int attempt = restartBudget.take(System.currentTimeMillis());
+        if (attempt == 0) {
             synchronized (this) {
-                lastError = "CRASH LOOP DETECTED — " + MAX_AUTO_RESTARTS
-                        + " consecutive crashes. Auto-restart disabled.";
+                lastError = "CRASH LOOP DETECTED — " + RestartBudget.MAX
+                        + " automatic restarts in 10 minutes did not help. Auto-restart disabled.";
                 appendLogLocked("ERROR: " + lastError);
                 setStateLocked(State.CRASH_LOOP);
             }
@@ -1332,7 +1333,7 @@ public class JellyfinController {
         }
 
         synchronized (this) {
-            appendLogLocked("Auto-restart attempt " + attempt + "/" + MAX_AUTO_RESTARTS);
+            appendLogLocked("Auto-restart attempt " + attempt + "/" + RestartBudget.MAX);
         }
 
         // Exponential back-off: 3s, 6s, 9s
@@ -1341,8 +1342,9 @@ public class JellyfinController {
         }
 
         synchronized (this) {
-            if (stopRequested) return;
-            stopRequested = false;
+            // The owner may have stopped or restarted the server during the pause
+            if (stopRequested
+                    || (currentState != State.CRASHED && currentState != State.FAILED)) return;
         }
 
         launchServer(ctx);

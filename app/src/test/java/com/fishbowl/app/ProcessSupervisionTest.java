@@ -48,7 +48,7 @@ public class ProcessSupervisionTest {
 
     /**
      * Test 11: Crash-loop circuit breaker stops repeated restarts.
-     * When autoRestartCount exceeds MAX_AUTO_RESTARTS (3), the circuit breaker trips,
+     * When the MAX_AUTO_RESTARTS (3) of the window are used up, the circuit breaker trips,
      * transitioning state to CRASH_LOOP and blocking further automated launch attempts.
      */
     @Test
@@ -61,14 +61,13 @@ public class ProcessSupervisionTest {
 
         // Simulate successive crashes
         for (int i = 1; i <= maxRestarts; i++) {
-            int attempt = controller.incrementAutoRestartCountForTest();
+            int attempt = controller.takeAutoRestartForTest();
             Assert.assertEquals("Attempt count tracks correctly", i, attempt);
             Assert.assertTrue("Attempt " + i + " is within threshold", attempt <= maxRestarts);
         }
 
         // Next crash exceeds threshold
-        int tripAttempt = controller.incrementAutoRestartCountForTest();
-        Assert.assertTrue("Crash attempt exceeds threshold", tripAttempt > maxRestarts);
+        Assert.assertEquals("No restart is left", 0, controller.takeAutoRestartForTest());
 
         // Trip the circuit breaker
         controller.setStateForTest(JellyfinController.State.CRASH_LOOP);

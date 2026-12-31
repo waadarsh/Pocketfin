@@ -514,7 +514,8 @@ public class JellyfinServerService extends Service implements JellyfinController
             builder.addAction(R.drawable.ic_stop, "Stop All", stopPi);
         } else if (isFailed) {
             Intent retryIntent = new Intent(this, JellyfinServerService.class);
-            retryIntent.setAction(ACTION_START);
+            // A plain start is refused after a crash loop; a restart asked for by the owner is not
+            retryIntent.setAction(ACTION_RESTART_ALL);
             PendingIntent retryPi = PendingIntent.getService(
                     this, 3, retryIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
