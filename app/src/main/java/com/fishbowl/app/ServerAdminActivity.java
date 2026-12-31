@@ -77,6 +77,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
 
     final AdminUi ui = new AdminUi();
     private final ServerSettingsScreen settings = new ServerSettingsScreen(this);
+    private final ServerAsk asker = new ServerAsk(this);
+    private final ServerItemsScreen itemsScreen = new ServerItemsScreen(this, asker);
+    private final ServerSourcesScreen sourcesScreen = new ServerSourcesScreen(this, asker);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -162,6 +165,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
 
     @Override
     protected void onDestroy() {
+        itemsScreen.dismiss();
+        sourcesScreen.dismiss();
+        asker.close();
         worker.shutdown();
         sender.shutdown();
         super.onDestroy();
@@ -891,6 +897,18 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         confirm("Remove this folder?", path + "\n\n" + library + " stops showing what is in it. "
                         + "The files are not deleted.",
                 "Remove folder", () -> change(api -> api.send(ServerApi.removeFolder(library, path))));
+    }
+
+    // Items and each library's sources, on screens of their own
+
+    @Override
+    public void browseItems() {
+        itemsScreen.show();
+    }
+
+    @Override
+    public void librarySources(String library) {
+        sourcesScreen.show(library);
     }
 
     // Users

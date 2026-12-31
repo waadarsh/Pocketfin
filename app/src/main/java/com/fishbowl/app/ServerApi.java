@@ -51,10 +51,16 @@ final class ServerApi {
     }
 
     private final String token;
+    private int readTimeout = 30000;
 
     /** A null token is for the calls Jellyfin answers without one. */
     ServerApi(String token) {
         this.token = token;
+    }
+
+    /** Waits longer for an answer, for a call that asks the online databases or deletes folders. */
+    void patient() {
+        readTimeout = 120000;
     }
 
     static String authorization(String token) {
@@ -71,7 +77,7 @@ final class ServerApi {
         try {
             connection.setRequestMethod(request.method);
             connection.setConnectTimeout(3000);
-            connection.setReadTimeout(30000);
+            connection.setReadTimeout(readTimeout);
             connection.setRequestProperty("Authorization", authorization(token));
             if (request.body != null) {
                 connection.setDoOutput(true);
