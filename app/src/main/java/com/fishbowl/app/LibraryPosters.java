@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reads the recently added movies and episodes Home shows as posters. */
+/** Reads the recently added movies and episodes shown as posters. */
 final class LibraryPosters {
 
     static final int LIMIT = 16;

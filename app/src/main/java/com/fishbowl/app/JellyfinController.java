@@ -956,6 +956,7 @@ public class JellyfinController {
                     "--cachedir", cacheDir.getAbsolutePath(),
                     "--logdir", logDir.getAbsolutePath()
             );
+            command.addAll(WebClient.arguments(WebClient.isOn(ctx != null ? ctx : appContext)));
             ProcessBuilder pb = new ProcessBuilder(command);
 
             // §2: Set required environment variables every time

@@ -203,6 +203,18 @@ final class ServerData {
         return users;
     }
 
+    /**
+     * Whether no other administrator could run the server without this one. One that is turned off
+     * does not count.
+     */
+    static boolean lastAdmin(List<User> users, User user) {
+        if (!user.admin) return false;
+        for (User other : users) {
+            if (other != user && other.admin && !other.policy.optBoolean("IsDisabled")) return false;
+        }
+        return true;
+    }
+
     /** The signed-in devices, the one seen last first. */
     static List<Device> devices(JSONObject result) throws JSONException {
         JSONArray items = result.getJSONArray("Items");

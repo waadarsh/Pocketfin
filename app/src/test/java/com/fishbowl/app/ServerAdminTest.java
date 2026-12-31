@@ -112,4 +112,15 @@ public class ServerAdminTest {
         assertEquals("5 min ago", ServerData.ago("2026-12-29T11:55:00.1234567Z", now));
         assertEquals("yesterday", ServerData.ago("2026-12-28T11:00:00Z", now));
     }
+
+    @Test
+    public void anAdministratorWhoIsTurnedOffDoesNotCountAsAnother() throws Exception {
+        List<ServerData.User> users = ServerData.users(new JSONArray("["
+                + "{\"Id\":\"a\",\"Policy\":{\"IsAdministrator\":true}},"
+                + "{\"Id\":\"b\",\"Policy\":{\"IsAdministrator\":true,\"IsDisabled\":true}},"
+                + "{\"Id\":\"c\",\"Policy\":{}}]"));
+        assertTrue(ServerData.lastAdmin(users, users.get(0)));
+        assertFalse(ServerData.lastAdmin(users, users.get(1)));
+        assertFalse(ServerData.lastAdmin(users, users.get(2)));
+    }
 }

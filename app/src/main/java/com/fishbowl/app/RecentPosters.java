@@ -22,17 +22,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Keeps Home's recently added posters. It reads only when Home is on screen with the server ready,
- * and then at most once a minute: there is no timer. Nothing here is logged, so no key reaches the
+ * Keeps the recently added posters of the dashboard under "Your server". It reads only when asked to
+ * with the server ready, and then at most once a minute: it has no timer of its own. Nothing here is logged, so no key reaches the
  * log. Call on the main thread.
  */
-final class HomePosters {
+final class RecentPosters {
 
     static final long FRESH_MS = 60_000;
 
@@ -60,17 +61,22 @@ final class HomePosters {
     /** Only the worker touches this. */
     private final Map<String, Bitmap> pictures = new HashMap<>();
 
-    HomePosters(Supplier<Source> connect, Executor worker, Executor main, LongSupplier clock) {
+    RecentPosters(Supplier<Source> connect, Executor worker, Executor main, LongSupplier clock) {
         this.connect = connect;
         this.worker = worker;
         this.main = main;
         this.clock = clock;
     }
 
-    static HomePosters create(Context context) {
+    /** Ends the reading thread. {@link #update} must not be called afterwards. */
+    void close() {
+        if (worker instanceof ExecutorService) ((ExecutorService) worker).shutdown();
+    }
+
+    static RecentPosters create(Context context) {
         Context app = context.getApplicationContext();
         Handler handler = new Handler(Looper.getMainLooper());
-        return new HomePosters(() -> {
+        return new RecentPosters(() -> {
             String key = AdminKey.load(app);
             return key == null ? null : server(key);
         }, Executors.newSingleThreadExecutor(r -> {
@@ -81,7 +87,7 @@ final class HomePosters {
     }
 
     /**
-     * @param visible whether Home is on screen
+     * @param visible whether the posters are on screen
      * @param ready whether the server answers
      * @param show takes the posters to draw; an empty list hides the section
      */

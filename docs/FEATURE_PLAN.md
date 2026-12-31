@@ -187,6 +187,13 @@ in MKV repair, and devices other than the S23.
 
 1.16.0: jellyfin-ffmpeg 8.1.4-1 (runtime-12.4.0-2). The installed marker is now named after the runtime, so an update
 that changes the runtime unpacks it on the next start.
+1.17.0: the admin screens of
+`CONSOLE_SERVER_PLAN.md` (first-time setup, a Server page, user permissions, a switch to run without the
+web client), with the posters on the dashboard (`HomePosters` is now `RecentPosters`). The web client
+stays and stays on by default.
+
+On the S23: posters, rotation, the Server page, renaming and library options. Not tried: first-time setup, anything that
+asks for the phone lock (permissions, API keys, the web client switch), and non-admin library access.
 
 ### Charts
 

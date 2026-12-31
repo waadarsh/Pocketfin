@@ -85,7 +85,7 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
     Surface(modifier.fillMaxSize()) {
         Box {
             if (ui.stage != AdminStage.READY) {
-                Page(actions, wide = false) { Gate(ui.stage, actions) }
+                Page(actions, wide = false) { Gate(ui.stage, ui.webClientOff, actions) }
             } else {
                 FrostSource {
                     PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true, upright = useRail()) { page ->
@@ -95,6 +95,7 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
                                 AdminPage.DASHBOARD -> Dashboard(ui, actions, twoPanes, scroll)
                                 AdminPage.LIBRARIES -> Libraries(ui, actions)
                                 AdminPage.USERS -> Users(ui, actions)
+                                AdminPage.SERVER -> ServerPage(ui, actions)
                             }
                             if (!(twoPanes && page == AdminPage.DASHBOARD)) BarClearance()
                         }
@@ -114,6 +115,7 @@ private fun iconOf(page: AdminPage): Int = when (page) {
     AdminPage.DASHBOARD -> R.drawable.ic_activity
     AdminPage.LIBRARIES -> R.drawable.ic_storage
     AdminPage.USERS -> R.drawable.ic_users
+    AdminPage.SERVER -> R.drawable.ic_settings
 }
 
 /** A page under its title, scrolling as the other screens of the app do. */
@@ -135,7 +137,7 @@ private fun Page(
 /** What stands in the way: a server that is off, not set up, or not signed in to. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Gate(stage: AdminStage, actions: AdminActions, modifier: Modifier = Modifier) {
+private fun Gate(stage: AdminStage, webClientOff: Boolean, actions: AdminActions, modifier: Modifier = Modifier) {
     if (stage == AdminStage.LOADING || stage == AdminStage.READY) {
         LoadingIndicator(modifier.size(Dimens.statusBadge))
         return
@@ -157,6 +159,11 @@ private fun Gate(stage: AdminStage, actions: AdminActions, modifier: Modifier = 
                 )
                 Button(onClick = actions::signIn) { Text("Sign in") }
             }
+        }
+        // The switch is on the Server page, which cannot be reached from here: someone who has
+        // forgotten the password needs the web pages to get it back
+        if (webClientOff && stage != AdminStage.SETUP) {
+            TextButton(onClick = { actions.setWebClient(true) }) { Text("Turn the web client back on") }
         }
     }
 }
@@ -251,10 +258,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
     val history = remember(ui) {
         movableContentOf {
             val waiting = !ui.unread
-            if (ui.recent.isNotEmpty()) {
-                Heading("Recently added")
-                Group { ui.recent.forEach { SettingRow(it, null) } }
-            }
+            PosterSection(ui.posters, openable = !ui.webClientOff)
             ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
                 Heading("Users")
                 Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
@@ -697,7 +701,8 @@ private fun QuickConnectCard(on: Boolean, users: List<UserRow>, actions: AdminAc
                 }
             }
         } else {
-            Muted("It is off on this server. It can be turned on in Jellyfin's web dashboard.")
+            Muted("It is off on this server.")
+            FilledTonalButton(onClick = { actions.setQuickConnect(true) }) { Text("Turn on") }
         }
     }
 }
@@ -720,6 +725,7 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                     FilledTonalButton(onClick = { actions.userLibraries(user.id) }) { Text("Libraries") }
                     OutlinedButton(onClick = { actions.userPassword(user.id) }) { Text("Password") }
+                    OutlinedButton(onClick = { actions.userPermissions(user.id) }) { Text("Permissions") }
                     if (user.canDelete) {
                         TextButton(
                             onClick = { actions.deleteUser(user.id) },

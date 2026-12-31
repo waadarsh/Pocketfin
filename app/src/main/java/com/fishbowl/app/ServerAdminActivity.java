@@ -30,6 +30,7 @@ import com.fishbowl.app.ui.JobRow;
 import com.fishbowl.app.ui.LibraryRow;
 import com.fishbowl.app.ui.LogRow;
 import com.fishbowl.app.ui.PlayingRow;
+import com.fishbowl.app.ui.PluginRow;
 import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.PocketfinDialogKt;
 import com.fishbowl.app.ui.SeenRow;
@@ -44,6 +45,7 @@ import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -74,7 +76,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     };
     private static final long TICK_MS = 5000;
 
-    private final AdminUi ui = new AdminUi();
+    final AdminUi ui = new AdminUi();
+    private final ServerSettingsScreen settings = new ServerSettingsScreen(this);
+    private RecentPosters posters;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -129,6 +133,8 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(!PocketfinDialogKt.systemIsDark());
         bars.setAppearanceLightNavigationBars(!PocketfinDialogKt.systemIsDark());
+        posters = RecentPosters.create(this);
+        ui.setWebClientOff(!WebClient.isOn(this));
         setContentView(AdminViews.admin(this, ui, this));
     }
 
@@ -160,13 +166,19 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
 
     @Override
     protected void onDestroy() {
+        posters.close();
         worker.shutdown();
         sender.shutdown();
         super.onDestroy();
     }
 
+    /** Runs on the screen's reading thread. */
+    void background(Runnable action) {
+        worker.execute(action);
+    }
+
     /** Runs on the main thread, unless the screen has gone. */
-    private void onUi(Runnable action) {
+    void onUi(Runnable action) {
         main.post(() -> {
             if (!isFinishing() && !isDestroyed()) action.run();
         });
@@ -189,6 +201,8 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             AdminStage found = stage;
             onUi(() -> {
                 ui.setStage(found);
+                // A server that stopped, or wants signing in to again, shows nothing of what it had
+                if (found != AdminStage.READY) posters.update(false, false, ui::setPosters);
                 if (found == AdminStage.READY) {
                     reload();
                     if (socket == null && resumed) listen();
@@ -197,7 +211,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         });
     }
 
-    private interface Work {
+    interface Work {
         void run(ServerApi api) throws IOException, JSONException;
     }
 
@@ -222,7 +236,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     /** Makes one change and shows the page again as the server now has it. */
-    private void change(Work work) {
+    void change(Work work) {
         withKey(api -> {
             work.run(api);
             formats = null;
@@ -243,7 +257,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         d.show();
     }
 
-    private void confirm(String title, String text, String button, Runnable action) {
+    void confirm(String title, String text, String button, Runnable action) {
         PocketfinDialog d = new PocketfinDialog(this).title(title);
         d.text(text);
         d.button("Cancel");
@@ -284,6 +298,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                     });
                 }, null);
                 break;
+            case SERVER:
+                withKey(api -> settings.load(api, AdminKey.load(this)), null);
+                break;
         }
     }
 
@@ -312,8 +329,6 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     private static List<UserRow> userRows(List<ServerData.User> users, List<ServerData.Library> libraries) {
-        int admins = 0;
-        for (ServerData.User user : users) if (user.admin) admins++;
         List<UserRow> rows = new ArrayList<>();
         Instant now = Instant.now();
         for (ServerData.User user : users) {
@@ -321,9 +336,10 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                     : user.libraryIds.size() + " of " + libraries.size() + " libraries";
             String detail = (user.admin ? "Administrator, " : "") + "sees " + sees
                     + (user.hasPassword ? "" : ", no password")
+                    + (user.policy.optBoolean("IsDisabled") ? ", turned off" : "")
                     + "\nLast active " + ServerData.ago(user.lastActivity, now);
             // The server keeps at least one administrator
-            rows.add(new UserRow(user.id, user.name, detail, !user.admin || admins > 1));
+            rows.add(new UserRow(user.id, user.name, detail, !ServerData.lastAdmin(users, user)));
         }
         return rows;
     }
@@ -340,6 +356,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     private void loadDashboard() {
+        posters.update(true, true, ui::setPosters);
         withKey(api -> {
             try {
                 readDashboard(api);
@@ -379,13 +396,6 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             if (totals.optInt(kind[0]) > 0) counts.add(new CountRow(kind[1], totals.optInt(kind[0])));
         }
         onUi(() -> ui.setCounts(counts));
-
-        if (admin != null) {
-            JSONArray latest = new JSONArray(api.get(ServerApi.query("/Items/Latest", "userId", admin, "limit", "8")));
-            List<String> recent = new ArrayList<>();
-            for (int i = 0; i < latest.length(); i++) recent.add(ServerData.title(latest.getJSONObject(i)));
-            onUi(() -> ui.setRecent(recent));
-        }
 
         List<DiskRow> disks = new ArrayList<>();
         for (ServerData.Disk disk : ServerData.disks(new JSONObject(api.get("/System/Info/Storage")))) {
@@ -650,19 +660,26 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             } else if (!password.getValue().equals(again.getValue())) {
                 askToSetUp(chosen, "The passwords differ.");
             } else {
-                finishSetup(chosen, password.getValue());
+                String secret = password.getValue();
+                settings.askForSetup(setup -> finishSetup(chosen, secret, setup));
             }
         });
         d.show();
     }
 
-    private void finishSetup(String name, String password) {
+    private void finishSetup(String name, String password, ServerSettingsScreen.Setup setup) {
         ui.setStage(AdminStage.LOADING);
         worker.execute(() -> {
             String problem = null;
             try {
-                ServerApi.finishSetup(name, password);
-                AdminKey.save(this, ServerApi.fetchKey(name, password));
+                ServerApi api = new ServerApi(null);
+                ServerApi.finishSetup(api::send, name, password, setup.serverName, setup.language, setup.country);
+                if (!AdminKey.save(this, ServerApi.fetchKey(name, password))) {
+                    problem = "This phone could not store the key.";
+                }
+            } catch (ServerApi.Refused e) {
+                problem = e.code == 401
+                        ? "An earlier try had already set a password. Sign in with that one." : e.getMessage();
             } catch (IOException | JSONException e) {
                 problem = e.getMessage();
             }
@@ -671,8 +688,69 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                 ui.setPage(AdminPage.LIBRARIES);
                 refresh();
                 if (failed != null) notice("Setup did not finish", failed);
+                // A new server has nothing to show until it has a library
+                else addLibrary();
             });
         });
+    }
+
+    // The Server page
+
+    @Override
+    public void renameServer() {
+        settings.renameServer();
+    }
+
+    @Override
+    public void metadataLanguage() {
+        settings.metadataLanguage();
+    }
+
+    @Override
+    public void metadataCountry() {
+        settings.metadataCountry();
+    }
+
+    @Override
+    public void setQuickConnect(boolean on) {
+        settings.setQuickConnect(on);
+    }
+
+    @Override
+    public void setWebClient(boolean on) {
+        settings.setWebClient(on);
+    }
+
+    @Override
+    public void newApiKey() {
+        settings.newApiKey();
+    }
+
+    @Override
+    public void copyApiKey(String token) {
+        settings.copyApiKey(token);
+    }
+
+    @Override
+    public void revokeApiKey(String token) {
+        settings.revokeApiKey(token);
+    }
+
+    @Override
+    public void setPluginEnabled(PluginRow plugin, boolean on) {
+        settings.setPluginEnabled(plugin, on);
+    }
+
+    @Override
+    public void uninstallPlugin(PluginRow plugin) {
+        settings.uninstallPlugin(plugin);
+    }
+
+    @Override
+    public void userPermissions(String id) {
+        ServerData.User user = user(id);
+        if (user == null) return;
+        settings.userPermissions(user, ServerData.lastAdmin(users, user));
     }
 
     // Libraries
@@ -777,28 +855,32 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     public void libraryOptions(String name) {
         ServerData.Library library = library(name);
         if (library == null || library.options == null) return;
-        JSONObject options;
-        try {
-            // A copy, so that Cancel leaves what was read as it was
-            options = new JSONObject(library.options.toString());
-        } catch (JSONException e) {
-            return;
-        }
+        JSONObject options = library.options;
+        Map<String, Boolean> changed = new LinkedHashMap<>();
         PocketfinDialog d = new PocketfinDialog(this).title("Options").subtitle(name);
         for (String[] option : OPTIONS) {
             if (!options.has(option[0])) continue;
-            d.toggle(option[1], option[2], options.optBoolean(option[0]), on -> {
-                try {
-                    options.put(option[0], on.booleanValue());
-                } catch (JSONException ignored) {
-                    // A boolean is always a valid value
-                }
-            });
+            d.toggle(option[1], option[2], options.optBoolean(option[0]), on -> changed.put(option[0], on));
         }
         d.button("Cancel");
-        d.button("Save", ButtonKind.PRIMARY,
-                () -> change(api -> api.send(ServerApi.libraryOptions(library.id, options))));
+        d.button("Save", ButtonKind.PRIMARY, () -> {
+            if (!changed.isEmpty()) change(api -> saveLibraryOptions(api, library.id, changed));
+        });
         d.show();
+    }
+
+    /** The options hold the library's folders too, so they are read again before being sent back. */
+    private static void saveLibraryOptions(ServerApi api, String id, Map<String, Boolean> changed)
+            throws IOException, JSONException {
+        for (ServerData.Library library : readLibraries(api)) {
+            if (!library.id.equals(id) || library.options == null) continue;
+            for (Map.Entry<String, Boolean> entry : changed.entrySet()) {
+                library.options.put(entry.getKey(), entry.getValue().booleanValue());
+            }
+            api.send(ServerApi.libraryOptions(id, library.options));
+            return;
+        }
+        throw new IOException("That library is no longer on the server");
     }
 
     @Override
@@ -947,7 +1029,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         if (user.allLibraries) for (ServerData.Library library : libraries) chosen.add(library.id);
         d.button("Cancel");
         d.button("Save", ButtonKind.PRIMARY,
-                () -> change(api -> api.send(ServerApi.setAccess(id, user.policy, all[0], chosen))));
+                () -> change(api -> api.send(ServerApi.setAccess(id, ServerApi.policy(api, id), all[0], chosen))));
         d.show();
     }
 
