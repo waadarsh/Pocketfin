@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
@@ -1230,142 +1231,160 @@ public final class BackupRestoreManager {
     }
 
     private static boolean restoreFromBestBackup(Context context, File jfDataDir, File liveDb) {
-        // Priority 1: Full ZIP backups in getBackupDirectory(context) and the Downloads fallback
+        File downloads = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                LEGACY_BACKUP_DIR_NAME);
         List<File> backupDirs = new ArrayList<>();
-        File primaryBackupsDir = context != null ? getBackupDirectory(context) : null;
-        if (primaryBackupsDir != null) backupDirs.add(primaryBackupsDir);
-        File legacyBackupsDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), LEGACY_BACKUP_DIR_NAME);
-        if (!backupDirs.contains(legacyBackupsDir)) backupDirs.add(legacyBackupsDir);
+        if (context != null) backupDirs.add(getBackupDirectory(context));
+        if (!backupDirs.contains(downloads)) backupDirs.add(downloads);
 
-        for (File backupsDir : backupDirs) {
-            if (backupsDir != null && backupsDir.exists()) {
-                File[] zips = backupsDir.listFiles((dir, name) -> name != null && name.toLowerCase(Locale.ROOT).startsWith("fishbowl_backup_") && name.toLowerCase(Locale.ROOT).endsWith(".zip"));
-                if (zips != null && zips.length > 0) {
-                    Arrays.sort(zips, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-                    for (File zip : zips) {
-                        if (restoreJellyfinFromZip(zip, jfDataDir, liveDb)) {
-                            Log.i(TAG, "Successfully restored healthy jellyfin.db from zip: " + zip.getName());
-                            return true;
-                        }
-                    }
-                }
-            }
+        List<File> automatic = new ArrayList<>();
+        automatic.add(new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "data/jellyfin.db"));
+        automatic.add(new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "Backups/auto_jellyfin_backup.db"));
+        for (File dir : backupDirs) {
+            File copy = new File(dir, "auto_jellyfin_backup.db");
+            if (!automatic.contains(copy)) automatic.add(copy);
+        }
+        return restoreNewest(backupDirs, automatic, jfDataDir, liveDb);
+    }
+
+    /** A copy the database can be taken from, and when its contents were saved. */
+    private static final class Source {
+        final File file;
+        final long time;
+
+        Source(File file, long time) {
+            this.file = file;
+            this.time = time;
         }
 
-        // Priority 2: Persistent mirrored db /sdcard/PocketfinMedia/data/jellyfin.db
-        List<File> mirroredCandidates = new ArrayList<>();
-        mirroredCandidates.add(new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "data/jellyfin.db"));
-        for (File mirroredDb : mirroredCandidates) {
-            if (mirroredDb.exists() && isDatabaseHealthy(mirroredDb)) {
-                try {
-                    if (!jfDataDir.exists()) jfDataDir.mkdirs();
-                    copyFile(mirroredDb, liveDb);
-                    File mirroredWal = new File(mirroredDb.getParentFile(), "jellyfin.db-wal");
-                    if (mirroredWal.exists()) {
-                        copyFile(mirroredWal, new File(jfDataDir, "jellyfin.db-wal"));
-                    }
-                    if (isDatabaseHealthy(liveDb)) {
-                        Log.i(TAG, "Successfully restored healthy jellyfin.db from " + mirroredDb.getAbsolutePath());
-                        return true;
-                    } else {
-                        // If combined with mirrored WAL it was corrupt, isolate the copied WAL
-                        new File(jfDataDir, "jellyfin.db-wal").delete();
-                        new File(jfDataDir, "jellyfin.db-shm").delete();
-                        if (isDatabaseHealthy(liveDb)) {
-                            Log.i(TAG, "Restored base jellyfin.db from " + mirroredDb.getAbsolutePath() + " (isolated WAL).");
-                            return true;
-                        }
-                    }
-                } catch (Throwable t) {
-                    Log.w(TAG, "Failed copying mirrored db: " + t.getMessage());
+        boolean isArchive() {
+            return file.getName().toLowerCase(Locale.ROOT).endsWith(".zip");
+        }
+    }
+
+    /**
+     * Puts back the database of the newest healthy copy, whether an archive or an automatic copy:
+     * taking an older one would roll the library back. A copy without accounts is used only if no
+     * copy has any.
+     */
+    static boolean restoreNewest(List<File> backupDirs, List<File> automatic, File jfDataDir, File liveDb) {
+        List<Source> sources = new ArrayList<>();
+        for (File dir : backupDirs) {
+            File[] zips = dir.listFiles((d, name) -> isRecoveryArchive(name));
+            if (zips == null) continue;
+            for (File zip : zips) sources.add(new Source(zip, savedAt(zip)));
+        }
+        for (File copy : automatic) {
+            if (copy.isFile()) sources.add(new Source(copy, copy.lastModified()));
+        }
+        Collections.sort(sources, (a, b) -> Long.compare(b.time, a.time));
+
+        if (!jfDataDir.exists()) jfDataDir.mkdirs();
+        File staging = new File(jfDataDir, "staging_restore_" + System.currentTimeMillis());
+        try {
+            Source blank = null;
+            for (Source source : sources) {
+                File database = extractDatabase(source, staging);
+                if (database == null) continue;
+                Set<String> users = BackupGuard.usersOf(database,
+                        new File(database.getPath() + "-wal"), jfDataDir);
+                if (users != null && users.isEmpty()) {
+                    if (blank == null) blank = source;
+                    continue;
+                }
+                if (placeDatabase(database, liveDb)) {
+                    Log.i(TAG, "Restored jellyfin.db from " + source.file.getAbsolutePath());
+                    return true;
                 }
             }
-        }
-
-        // Priority 3: auto_jellyfin_backup.db
-        List<File> candidates = new ArrayList<>();
-        if (primaryBackupsDir != null) candidates.add(new File(primaryBackupsDir, "auto_jellyfin_backup.db"));
-        candidates.add(new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "Backups/auto_jellyfin_backup.db"));
-        candidates.add(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), LEGACY_BACKUP_DIR_NAME + "/auto_jellyfin_backup.db"));
-        for (File candidate : candidates) {
-            if (candidate.exists() && isDatabaseHealthy(candidate)) {
-                try {
-                    if (!jfDataDir.exists()) jfDataDir.mkdirs();
-                    copyFile(candidate, liveDb);
-                    if (isDatabaseHealthy(liveDb)) {
-                        Log.i(TAG, "Successfully restored healthy jellyfin.db from " + candidate.getName());
-                        return true;
-                    }
-                } catch (Throwable t) {
-                    Log.w(TAG, "Failed copying candidate db: " + t.getMessage());
+            if (blank != null) {
+                File database = extractDatabase(blank, staging);
+                if (database != null && placeDatabase(database, liveDb)) {
+                    Log.i(TAG, "Restored jellyfin.db, without accounts, from " + blank.file.getAbsolutePath());
+                    return true;
                 }
             }
+        } finally {
+            deleteRecursively(staging);
         }
-
         Log.w(TAG, "No valid backup candidates found; database recovery failed.");
         return false;
     }
 
-    private static boolean restoreJellyfinFromZip(File zipFile, File jfDataDir, File liveDb) {
-        if (zipFile == null || !zipFile.exists()) return false;
-        File tempStaging = new File(jfDataDir, "staging_restore_" + System.currentTimeMillis());
-        try {
-            tempStaging.mkdirs();
-            File tempDb = new File(tempStaging, "jellyfin.db");
-            File tempWal = new File(tempStaging, "jellyfin.db-wal");
-            File tempShm = new File(tempStaging, "jellyfin.db-shm");
+    private static boolean isRecoveryArchive(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return (lower.startsWith("fishbowl_backup_") || lower.startsWith("fishbowl_kept_"))
+                && lower.endsWith(".zip") && !lower.endsWith(".tmp.zip");
+    }
 
-            boolean foundInZip = false;
-            try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
-                ZipEntry entry;
-                byte[] buf = new byte[8192];
-                while ((entry = zis.getNextEntry()) != null) {
-                    String name = entry.getName();
-                    if ("jellyfin_data/jellyfin.db".equals(name) || "jellyfin.db".equals(name)) {
-                        try (FileOutputStream fos = new FileOutputStream(tempDb)) {
-                            int len;
-                            while ((len = zis.read(buf)) > 0) fos.write(buf, 0, len);
-                        }
-                        foundInZip = true;
-                    } else if ("jellyfin_data/jellyfin.db-wal".equals(name) || "jellyfin.db-wal".equals(name)) {
-                        try (FileOutputStream fos = new FileOutputStream(tempWal)) {
-                            int len;
-                            while ((len = zis.read(buf)) > 0) fos.write(buf, 0, len);
-                        }
-                    } else if ("jellyfin_data/jellyfin.db-shm".equals(name) || "jellyfin.db-shm".equals(name)) {
-                        try (FileOutputStream fos = new FileOutputStream(tempShm)) {
-                            int len;
-                            while ((len = zis.read(buf)) > 0) fos.write(buf, 0, len);
-                        }
-                    }
-                    zis.closeEntry();
+    /** When an archive was made, as its manifest says: copying a file can change its own date. */
+    private static long savedAt(File zipFile) {
+        try (ZipFile zip = new ZipFile(zipFile)) {
+            ZipEntry entry = zip.getEntry(META_FILENAME);
+            if (entry != null) {
+                try (InputStream in = zip.getInputStream(entry)) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"timestamp\"\\s*:\\s*(\\d+)")
+                            .matcher(bytes.toString(StandardCharsets.UTF_8.name()));
+                    if (m.find()) return Long.parseLong(m.group(1));
                 }
             }
-
-            if (!foundInZip || !tempDb.exists()) return false;
-
-            // Verify integrity of extracted database
-            if (!isDatabaseHealthy(tempDb)) {
-                if (tempWal.exists()) {
-                    tempWal.delete();
-                    if (tempShm.exists()) tempShm.delete();
-                }
-                if (!isDatabaseHealthy(tempDb)) {
-                    Log.w(TAG, "Extracted jellyfin.db from " + zipFile.getName() + " failed integrity check.");
-                    return false;
-                }
-            }
-
-            if (!jfDataDir.exists()) jfDataDir.mkdirs();
-            copyFile(tempDb, liveDb);
-            if (tempWal.exists()) copyFile(tempWal, new File(jfDataDir, "jellyfin.db-wal"));
-            if (tempShm.exists()) copyFile(tempShm, new File(jfDataDir, "jellyfin.db-shm"));
-            return true;
         } catch (Throwable t) {
-            Log.w(TAG, "Error restoring from zip " + zipFile.getName() + ": " + t.getMessage());
+            Log.w(TAG, "Could not read the date of " + zipFile.getName() + ": " + t.getMessage());
+        }
+        return zipFile.lastModified();
+    }
+
+    /** Copies a source's database and journal into staging; null if it has no healthy one. */
+    private static File extractDatabase(Source source, File staging) {
+        try {
+            deleteRecursively(staging);
+            if (!staging.mkdirs()) return null;
+            File database = new File(staging, "jellyfin.db");
+            File journal = new File(staging, "jellyfin.db-wal");
+            if (source.isArchive()) {
+                try (ZipFile zip = new ZipFile(source.file)) {
+                    if (!BackupGuard.extract(zip, "jellyfin_data/jellyfin.db", database)
+                            && !BackupGuard.extract(zip, "jellyfin.db", database)) return null;
+                    if (!BackupGuard.extract(zip, "jellyfin_data/jellyfin.db-wal", journal)) {
+                        BackupGuard.extract(zip, "jellyfin.db-wal", journal);
+                    }
+                }
+            } else {
+                copyFile(source.file, database);
+                File beside = currentJournal(source.file);
+                if (beside != null) copyFile(beside, journal);
+            }
+            if (!isDatabaseHealthy(database)) {
+                journal.delete();
+                new File(staging, "jellyfin.db-shm").delete();
+                if (!isDatabaseHealthy(database)) {
+                    Log.w(TAG, "The database in " + source.file.getName() + " failed its integrity check.");
+                    return null;
+                }
+            }
+            return database;
+        } catch (Throwable t) {
+            Log.w(TAG, "Error reading " + source.file.getName() + ": " + t.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean placeDatabase(File database, File liveDb) {
+        try {
+            // A journal left from the database that was lost would be replayed into this one
+            File liveWal = new File(liveDb.getPath() + "-wal");
+            new File(liveDb.getPath() + "-shm").delete();
+            liveWal.delete();
+            copyFile(database, liveDb);
+            File journal = new File(database.getPath() + "-wal");
+            if (journal.isFile()) copyFile(journal, liveWal);
+            return isDatabaseHealthy(liveDb);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed copying the database: " + t.getMessage());
             return false;
-        } finally {
-            deleteRecursively(tempStaging);
         }
     }
 
