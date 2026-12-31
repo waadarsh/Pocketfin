@@ -2930,16 +2930,23 @@ public final class FishbowlActivity extends AppCompatActivity
         progressDialog.show();
 
         BackupRestoreManager.exportBackup(this, new BackupRestoreManager.BackupCallback() {
+            private File kept;
+
             @Override
             public void onProgress(String message) {
                 progressText.setText(message);
             }
 
             @Override
+            public void onKeptOlder(File file) {
+                kept = file;
+            }
+
+            @Override
             public void onSuccess(File backupFile, long fileSizeBytes, int itemsCount) {
                 progressDialog.dismiss();
                 updateBackupStatusUI();
-                showBackupExportedModal(backupFile, fileSizeBytes, itemsCount);
+                showBackupExportedModal(backupFile, fileSizeBytes, itemsCount, kept);
             }
 
             @Override
@@ -2953,13 +2960,17 @@ public final class FishbowlActivity extends AppCompatActivity
         });
     }
 
-    private void showBackupExportedModal(File backupFile, long sizeBytes, int itemsCount) {
+    private void showBackupExportedModal(File backupFile, long sizeBytes, int itemsCount, File kept) {
         PocketfinDialog d = new PocketfinDialog(this).title("Backup exported");
         d.text("Pocketfin configuration archive created:\n\n"
                 + "File: " + backupFile.getName() + "\n"
                 + "Size: " + MediaStorageManager.formatBytes(sizeBytes) + "\n"
                 + "Items: " + itemsCount + " files\n"
                 + "Path: " + backupFile.getAbsolutePath());
+        if (kept != null) {
+            d.text("The backup that was here holds accounts this server does not have. It was kept as "
+                    + kept.getName() + ".", Tone.WARNING);
+        }
         // Sharing leaves this dialog open behind the share sheet, as before
         d.action("Share or send", () -> BackupRestoreManager.shareBackupFile(this, backupFile));
         d.action("Save a copy to a folder or drive", () -> {

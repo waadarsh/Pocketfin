@@ -82,6 +82,8 @@ public final class BackupRestoreManager {
         void onProgress(String message);
         void onSuccess(File backupFile, long fileSizeBytes, int itemsCount);
         void onError(String error);
+        /** The backup that was there held another library, and is now kept under this name. */
+        default void onKeptOlder(File kept) {}
     }
 
     /** The stages of a restore, in the order they happen. */
@@ -289,6 +291,8 @@ public final class BackupRestoreManager {
 
                 // 6. Atomically promote the verified temporary backup to final location
                 File finalZipFile = new File(destDir, fileName);
+                File kept = keepOtherLibraryAside(finalZipFile,
+                        new File(stagingJfData, "jellyfin.db"), context.getCacheDir());
                 boolean replaced = false;
                 try {
                     Files.move(
@@ -317,7 +321,8 @@ public final class BackupRestoreManager {
                 }
 
                 // 7. Prune older Fishbowl backups safely only after replacement success
-                if (LATEST_NAME.equals(fileName)) pruneOldBackups(destDir, 1);
+                // Not after setting one aside: the older ones may hold that library too
+                if (kept == null && LATEST_NAME.equals(fileName)) pruneOldBackups(destDir, 1);
 
                 // Flush file blocks to disk
                 flushDisk();
@@ -332,7 +337,10 @@ public final class BackupRestoreManager {
 
                 final int finalCount = totalCount;
                 final File resultFile = finalZipFile;
-                postOnMainThread(() -> callback.onSuccess(resultFile, resultFile.length(), finalCount));
+                postOnMainThread(() -> {
+                    if (kept != null) callback.onKeptOlder(kept);
+                    callback.onSuccess(resultFile, resultFile.length(), finalCount);
+                });
 
             } catch (Throwable t) {
                 Log.e(TAG, "Export backup failed", t);
@@ -345,6 +353,23 @@ public final class BackupRestoreManager {
                 cleanStaleStagingDirs(context);
             }
         });
+    }
+
+    /**
+     * Renames the backup about to be replaced if the new database is blank or another library's.
+     * The new name is one that is never pruned.
+     *
+     * @return the new name, or null if the old backup may be replaced
+     */
+    static File keepOtherLibraryAside(File existing, File incomingDb, File workDir) throws java.io.IOException {
+        if (!existing.isFile()) return null;
+        Set<String> incoming = BackupGuard.usersOf(incomingDb, new File(incomingDb.getPath() + "-wal"), workDir);
+        Set<String> old = BackupGuard.usersInZip(existing, workDir);
+        if (BackupGuard.choose(old, incoming, false) == BackupGuard.Choice.REPLACE) return null;
+        File kept = new File(existing.getParentFile(), "FishBowl_Kept_" + System.currentTimeMillis() + ".zip");
+        // Throws rather than returning false, so a backup that cannot be moved is not written over
+        Files.move(existing.toPath(), kept.toPath());
+        return kept;
     }
 
     /**
@@ -1367,43 +1392,25 @@ public final class BackupRestoreManager {
 
     public static void autoBackupJellyfinDatabase(Context context) {
         EXECUTOR.execute(() -> {
+            File scratch = null;
             try {
                 File jfDataDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
                 File liveDb = new File(jfDataDir, "jellyfin.db");
                 if (!liveDb.exists() || liveDb.length() == 0) return;
 
-                // CRITICAL SAFETY CHECK: NEVER overwrite persistent backups with an uncheckpointed or corrupt DB
-                if (!isDatabaseHealthy(liveDb)) {
+                File workDir = context != null ? context.getCacheDir() : jfDataDir;
+                scratch = Files.createTempDirectory(workDir.toPath(), "fishbowl_mirror_").toFile();
+                File snapshot = snapshotDatabase(liveDb, scratch);
+
+                // CRITICAL SAFETY CHECK: NEVER overwrite persistent backups with a corrupt DB
+                if (!isDatabaseHealthy(snapshot)) {
                     Log.w(TAG, "Skipping autoBackupJellyfinDatabase: live database failed integrity check.");
                     return;
                 }
 
                 // 1. Primary destination: /sdcard/PocketfinMedia/data/jellyfin.db
                 File fishbowlDataDir = new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "data");
-                if (!fishbowlDataDir.exists()) fishbowlDataDir.mkdirs();
-
-                File target1 = new File(fishbowlDataDir, "jellyfin.db");
-                File target1Tmp = new File(fishbowlDataDir, "jellyfin.db.tmp");
-                copyFile(liveDb, target1Tmp);
-
-                File liveWal = new File(jfDataDir, "jellyfin.db-wal");
-                File target1WalTmp = new File(fishbowlDataDir, "jellyfin.db-wal.tmp");
-                if (liveWal.exists()) copyFile(liveWal, target1WalTmp);
-
-                File liveShm = new File(jfDataDir, "jellyfin.db-shm");
-                File target1ShmTmp = new File(fishbowlDataDir, "jellyfin.db-shm.tmp");
-                if (liveShm.exists()) copyFile(liveShm, target1ShmTmp);
-
-                if (isDatabaseHealthy(target1Tmp)) {
-                    target1Tmp.renameTo(target1);
-                    if (target1WalTmp.exists()) target1WalTmp.renameTo(new File(fishbowlDataDir, "jellyfin.db-wal"));
-                    if (target1ShmTmp.exists()) target1ShmTmp.renameTo(new File(fishbowlDataDir, "jellyfin.db-shm"));
-                } else {
-                    target1Tmp.delete();
-                    target1WalTmp.delete();
-                    target1ShmTmp.delete();
-                    Log.w(TAG, "Target1 backup failed integrity check — temporary files discarded.");
-                }
+                publishCopy(snapshot, new File(fishbowlDataDir, "jellyfin.db"), workDir);
 
                 // 2. Secondary backup: the backup folder
                 if (context != null) {
@@ -1415,14 +1422,7 @@ public final class BackupRestoreManager {
                                 try { stale.delete(); } catch (Throwable ignored) {}
                             }
                         }
-                    }
-                    File target2 = new File(backupsDir, "auto_jellyfin_backup.db");
-                    File target2Tmp = new File(backupsDir, "auto_jellyfin_backup.db.tmp");
-                    copyFile(liveDb, target2Tmp);
-                    if (isDatabaseHealthy(target2Tmp)) {
-                        target2Tmp.renameTo(target2);
-                    } else {
-                        target2Tmp.delete();
+                        publishCopy(snapshot, new File(backupsDir, "auto_jellyfin_backup.db"), workDir);
                     }
                 }
 
@@ -1430,8 +1430,83 @@ public final class BackupRestoreManager {
                 Log.i(TAG, "Auto-backup of Jellyfin database completed safely (" + liveDb.length() + " bytes)");
             } catch (Throwable t) {
                 Log.w(TAG, "Auto-backup of Jellyfin database failed: " + t.getMessage());
+            } finally {
+                deleteRecursively(scratch);
             }
         });
+    }
+
+    /** A copy of the database with its journal folded in, where SQLite allows. */
+    private static File snapshotDatabase(File liveDb, File dir) throws Exception {
+        File copy = new File(dir, "jellyfin.db");
+        File liveWal = new File(liveDb.getPath() + "-wal");
+        SQLiteDatabase lock = lockForCopy(liveDb);
+        try {
+            copyFile(liveDb, copy);
+            if (liveWal.isFile()) copyFile(liveWal, new File(dir, "jellyfin.db-wal"));
+        } finally {
+            if (lock != null) {
+                lock.endTransaction();
+                lock.close();
+            }
+        }
+        SQLiteDatabase open = SQLiteDatabase.openDatabase(copy.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.NO_LOCALIZED_COLLATORS, corrupt -> {});
+        if (open != null) {
+            try (Cursor c = open.rawQuery("PRAGMA journal_mode=DELETE", null)) {
+                c.moveToFirst();
+            } finally {
+                open.close();
+            }
+        }
+        return copy;
+    }
+
+    /**
+     * Writes an automatic copy of the database. A blank database never replaces a copy with
+     * accounts, and another library's sets the old copy aside under a name that only a reset removes.
+     */
+    static void publishCopy(File snapshot, File target, File workDir) throws Exception {
+        File targetWal = new File(target.getPath() + "-wal");
+        File targetShm = new File(target.getPath() + "-shm");
+        if (target.isFile()) {
+            File snapshotWal = new File(snapshot.getPath() + "-wal");
+            BackupGuard.Choice choice = BackupGuard.choose(
+                    BackupGuard.usersOf(target, currentJournal(target), workDir),
+                    BackupGuard.usersOf(snapshot, snapshotWal, workDir), true);
+            if (choice == BackupGuard.Choice.SKIP) {
+                Log.w(TAG, "Kept " + target.getName() + ": the database now in use has no accounts.");
+                return;
+            }
+            if (choice == BackupGuard.Choice.KEEP_OLD_ASIDE) {
+                File aside = new File(target.getPath() + ".previous-" + System.currentTimeMillis());
+                File journal = currentJournal(target);
+                if (journal != null) Files.move(journal.toPath(), new File(aside.getPath() + "-wal").toPath());
+                Files.move(target.toPath(), aside.toPath());
+                Log.w(TAG, "Another library's database: the older copy is now " + aside.getName());
+            }
+        }
+
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        File tmp = new File(target.getPath() + ".tmp");
+        copyFile(snapshot, tmp);
+        if (!isDatabaseHealthy(tmp)) {
+            tmp.delete();
+            throw new java.io.IOException("The copy of " + target.getName() + " failed its check");
+        }
+        // The old journal belongs to the database being replaced, and would be replayed into the new one
+        targetWal.delete();
+        targetShm.delete();
+        Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        File snapshotWal = new File(snapshot.getPath() + "-wal");
+        if (snapshotWal.isFile() && snapshotWal.length() > 0) copyFile(snapshotWal, targetWal);
+    }
+
+    /** The journal beside a copy, unless it is older than the database and so left from an earlier one. */
+    static File currentJournal(File database) {
+        File journal = new File(database.getPath() + "-wal");
+        return journal.isFile() && journal.lastModified() >= database.lastModified() ? journal : null;
     }
 
     /**
