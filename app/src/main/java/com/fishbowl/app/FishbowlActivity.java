@@ -1184,6 +1184,11 @@ public final class FishbowlActivity extends AppCompatActivity
 
     @Override
     public void openPasswordResetPage() {
+        // With no web client there is no reset page; the Users page sets a new password without a PIN
+        if (!WebClient.isOn(this)) {
+            openServerAdmin();
+            return;
+        }
         String resetUrl = "http://127.0.0.1:8096/web/index.html#!/forgotpasswordpin.html";
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(resetUrl)));

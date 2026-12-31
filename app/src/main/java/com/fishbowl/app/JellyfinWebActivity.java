@@ -85,6 +85,13 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
         }
         controller = JellyfinController.getInstance();
 
+        // With no web client there is no page to show: every way in leads to the app's own screens
+        if (!WebClient.isOn(this)) {
+            startActivity(new Intent(this, ServerAdminActivity.class));
+            finish();
+            return;
+        }
+
         customUrl = getIntent() != null ? getIntent().getStringExtra(EXTRA_URL) : null;
         customTitle = getIntent() != null ? getIntent().getStringExtra(EXTRA_TITLE) : null;
 
