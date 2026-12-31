@@ -6,7 +6,6 @@ import android.media.MediaCodecList;
 import android.os.Build;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -270,7 +269,7 @@ public final class TranscodingDiagnostics {
     }
 
     public static File getFFmpegExecutable() {
-        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+        File prefix = AppPaths.PREFIX_DIR;
         File f1 = new File(prefix, "opt/jellyfin/bin/ffmpeg");
         if (f1.exists() && f1.canExecute()) return f1;
         File f2 = new File(prefix, "bin/ffmpeg");
@@ -290,7 +289,7 @@ public final class TranscodingDiagnostics {
     }
 
     private static List<String> getHwaccels() {
-        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+        File prefix = AppPaths.PREFIX_DIR;
         File ffmpeg = benchmarkBinary(prefix);
         if (!ffmpeg.exists()) return Collections.emptyList();
         try {
@@ -350,7 +349,7 @@ public final class TranscodingDiagnostics {
         if (libraryPath != null) {
             pb.environment().put("LD_LIBRARY_PATH", libraryPath);
             // Same fontconfig settings as the server, so the subtitle check does not print the Termux warning
-            FontConfig.apply(TermuxConstants.TERMUX_PREFIX_DIR, pb.environment());
+            FontConfig.apply(AppPaths.PREFIX_DIR, pb.environment());
         }
         pb.redirectErrorStream(true);
         long startMs = System.currentTimeMillis();
@@ -489,7 +488,7 @@ public final class TranscodingDiagnostics {
             result.decodeType = "Hardware (hevc_mediacodec)";
             result.encodeType = "Hardware (h264_mediacodec)";
         }
-        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+        File prefix = AppPaths.PREFIX_DIR;
         File ffmpeg = benchmarkBinary(prefix);
         if (!ffmpeg.exists()) {
             result.success = false;
@@ -497,7 +496,7 @@ public final class TranscodingDiagnostics {
             return result;
         }
 
-        File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+        File homeDir = AppPaths.HOME_DIR;
         File inputFile = new File(homeDir, "diag_test_in_420.mkv");
         File outputFile = new File(homeDir, "diag_test_out.mp4");
         String libs = libraryPath(prefix);
@@ -562,7 +561,7 @@ public final class TranscodingDiagnostics {
         result.inputAudio = "AC3 5.1";
         result.outputAudio = "AAC 2.0";
 
-        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+        File prefix = AppPaths.PREFIX_DIR;
         File ffmpeg = benchmarkBinary(prefix);
         if (!ffmpeg.exists()) {
             result.success = false;
@@ -570,7 +569,7 @@ public final class TranscodingDiagnostics {
             return result;
         }
 
-        File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+        File homeDir = AppPaths.HOME_DIR;
         File inputAudio = new File(homeDir, "diag_audio_in.ac3");
         File outputAudio = new File(homeDir, "diag_audio_out.m4a");
         String libs = libraryPath(prefix);
@@ -636,7 +635,7 @@ public final class TranscodingDiagnostics {
 
     private static String runCommand(String binary, String arg, int maxLines) {
         try {
-            File prefixDir = TermuxConstants.TERMUX_PREFIX_DIR;
+            File prefixDir = AppPaths.PREFIX_DIR;
             String libDir = new File(prefixDir, "lib").getAbsolutePath();
             String ffmpegLibDir = new File(prefixDir, "opt/jellyfin/lib").getAbsolutePath();
 

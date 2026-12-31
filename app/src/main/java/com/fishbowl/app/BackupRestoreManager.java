@@ -13,7 +13,6 @@ import android.util.Log;
 
 import androidx.core.content.FileProvider;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import org.json.JSONObject;
 
@@ -222,16 +221,16 @@ public final class BackupRestoreManager {
                     }
                 }
 
-                // 2. Collect Service Configs from TermuxConstants.TERMUX_HOME_DIR/.config
+                // 2. Collect Service Configs from AppPaths.HOME_DIR/.config
                 postProgress(callback, "Backing up media service configs...");
-                File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+                File homeDir = AppPaths.HOME_DIR;
                 File configDir = new File(homeDir, ".config");
                 File stagingConfig = new File(stagingDir, "config");
                 if (configDir.exists() && configDir.isDirectory()) {
                     totalCount += stageConfigDir(configDir, stagingConfig, "config", itemsArray);
                 }
 
-                // 2b. Collect Jellyfin Database from TermuxConstants.TERMUX_HOME_DIR/.local/share/jellyfin/data
+                // 2b. Collect Jellyfin Database from AppPaths.HOME_DIR/.local/share/jellyfin/data
                 postProgress(callback, "Backing up Jellyfin user database...");
                 File jfDataDir = new File(homeDir, ".local/share/jellyfin/data");
                 File stagingJfData = new File(stagingDir, "jellyfin_data");
@@ -766,15 +765,15 @@ public final class BackupRestoreManager {
                 if (livePrefs.exists() && livePrefs.isDirectory()) {
                     copyDirectory(livePrefs, new File(snapshotDir, "shared_prefs"));
                 }
-                File liveConfig = new File(TermuxConstants.TERMUX_HOME_DIR, ".config");
+                File liveConfig = new File(AppPaths.HOME_DIR, ".config");
                 if (liveConfig.exists() && liveConfig.isDirectory()) {
                     copyDirectory(liveConfig, new File(snapshotDir, "config"));
                 }
-                File liveJfData = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
+                File liveJfData = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data");
                 if (liveJfData.exists() && liveJfData.isDirectory()) {
                     copyDirectory(liveJfData, new File(snapshotDir, "jellyfin_data"));
                 }
-                File liveJellyfin = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+                File liveJellyfin = new File(AppPaths.HOME_DIR, ".local/share/jellyfin");
                 File liveRoot = new File(liveJellyfin, "root");
                 File livePluginSettings = new File(liveJellyfin, "plugins/configurations");
                 stageTree(liveRoot, new File(snapshotDir, "jellyfin_root"), "", null);
@@ -804,7 +803,7 @@ public final class BackupRestoreManager {
                 int configCount = 0;
                 File stagingConfig = new File(stagingDir, "config");
                 if (stagingConfig.exists() && stagingConfig.isDirectory()) {
-                    File targetConfig = new File(TermuxConstants.TERMUX_HOME_DIR, ".config");
+                    File targetConfig = new File(AppPaths.HOME_DIR, ".config");
                     if (!targetConfig.exists()) targetConfig.mkdirs();
                     configCount = copyDirectory(stagingConfig, targetConfig);
                 }
@@ -814,7 +813,7 @@ public final class BackupRestoreManager {
                 File stagingJfData = new File(stagingDir, "jellyfin_data");
                 if (stagingJfData.exists() && stagingJfData.isDirectory()) {
                     postProgress(callback, "Restoring Jellyfin user database...");
-                    File targetJfData = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
+                    File targetJfData = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data");
                     if (!targetJfData.exists()) targetJfData.mkdirs();
 
                     // A journal left beside a replaced database would be replayed into it
@@ -866,13 +865,13 @@ public final class BackupRestoreManager {
                         }
                         File snapConfig = new File(snapshotDir, "config");
                         if (snapConfig.exists()) {
-                            copyDirectory(snapConfig, new File(TermuxConstants.TERMUX_HOME_DIR, ".config"));
+                            copyDirectory(snapConfig, new File(AppPaths.HOME_DIR, ".config"));
                         }
                         File snapJfData = new File(snapshotDir, "jellyfin_data");
                         if (snapJfData.exists()) {
-                            copyDirectory(snapJfData, new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data"));
+                            copyDirectory(snapJfData, new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data"));
                         }
-                        File liveJellyfinDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+                        File liveJellyfinDir = new File(AppPaths.HOME_DIR, ".local/share/jellyfin");
                         replaceTree(new File(snapshotDir, "jellyfin_root"), new File(liveJellyfinDir, "root"));
                         File snapPluginSettings = new File(snapshotDir, "jellyfin_plugins");
                         if (snapPluginSettings.exists()) {
@@ -1271,7 +1270,7 @@ public final class BackupRestoreManager {
 
     private static boolean verifyAndHeal(Context context) {
         try {
-            File jfDataDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
+            File jfDataDir = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data");
             File liveDb = new File(jfDataDir, "jellyfin.db");
             File liveWal = new File(jfDataDir, "jellyfin.db-wal");
             File liveShm = new File(jfDataDir, "jellyfin.db-shm");
@@ -1519,7 +1518,7 @@ public final class BackupRestoreManager {
         return EXECUTOR.submit(() -> {
             JellyfinReset.setPending(context, true);
             JellyfinAccountManager.purgeAllKnownPasswords(context);
-            return JellyfinReset.wipe(TermuxConstants.TERMUX_HOME_DIR,
+            return JellyfinReset.wipe(AppPaths.HOME_DIR,
                     new File(MediaStorageManager.DEFAULT_MEDIA_ROOT),
                     getBackupDirectory(context),
                     new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -1531,7 +1530,7 @@ public final class BackupRestoreManager {
         EXECUTOR.execute(() -> {
             File scratch = null;
             try {
-                File jfDataDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
+                File jfDataDir = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data");
                 File liveDb = new File(jfDataDir, "jellyfin.db");
                 if (!liveDb.exists() || liveDb.length() == 0) return;
 

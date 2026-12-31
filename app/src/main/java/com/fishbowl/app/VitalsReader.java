@@ -15,7 +15,6 @@ import android.system.OsConstants;
 import com.fishbowl.app.ui.Conversion;
 import com.fishbowl.app.ui.Traffic;
 import com.fishbowl.app.ui.VitalCard;
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -252,7 +251,7 @@ final class VitalsReader {
                 command = cmd;
             }
         }
-        File progress = new File(TermuxConstants.TERMUX_PREFIX_DIR, "opt/jellyfin/progress");
+        File progress = new File(AppPaths.PREFIX_DIR, "opt/jellyfin/progress");
         File report = new File(progress, String.valueOf(pid));
         if (pid < 0 || !report.isFile()) return card;
         long outUs = lastOutTime(tail(report));

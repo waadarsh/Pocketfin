@@ -3,7 +3,6 @@ package com.fishbowl.app;
 import android.net.TrafficStats;
 import android.os.Process;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -41,7 +40,7 @@ final class ServerStorage {
     }
 
     static ServerStorage ofThisPhone() {
-        return new ServerStorage(TermuxConstants.TERMUX_HOME_DIR);
+        return new ServerStorage(AppPaths.HOME_DIR);
     }
 
     Sizes measure() {

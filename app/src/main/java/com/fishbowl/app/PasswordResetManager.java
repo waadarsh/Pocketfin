@@ -16,7 +16,6 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.termux.R;
-import com.termux.shared.termux.TermuxConstants;
 
 import org.json.JSONObject;
 
@@ -226,7 +225,7 @@ public final class PasswordResetManager {
     }
 
     private File getJellyfinShareDir() {
-        return new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+        return new File(AppPaths.HOME_DIR, ".local/share/jellyfin");
     }
 
     public File getPasswordDirectory() {
@@ -241,7 +240,7 @@ public final class PasswordResetManager {
      * Legacy compatibility accessor; redirects to app-private storage.
      */
     public static File getPasswordDirectory(Context context) {
-        File baseDir = (context != null) ? context.getFilesDir() : new File(TermuxConstants.TERMUX_HOME_DIR, ".fishbowl");
+        File baseDir = (context != null) ? context.getFilesDir() : new File(AppPaths.HOME_DIR, ".fishbowl");
         File passDir = new File(baseDir, "password_resets");
         if (!passDir.exists()) {
             passDir.mkdirs();

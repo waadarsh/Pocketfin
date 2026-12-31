@@ -15,7 +15,6 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 
 import com.termux.R;
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
@@ -117,7 +116,7 @@ final class PowerRules {
     }
 
     private static void setFlag(boolean on) {
-        File flag = new File(TermuxConstants.TERMUX_PREFIX_DIR, FLAG_FILE);
+        File flag = new File(AppPaths.PREFIX_DIR, FLAG_FILE);
         try {
             if (on && !flag.exists() && !flag.createNewFile()) Log.w(TAG, "Could not create " + flag);
             if (!on && flag.exists() && !flag.delete()) Log.w(TAG, "Could not delete " + flag);

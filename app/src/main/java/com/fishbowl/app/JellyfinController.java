@@ -7,7 +7,6 @@ import android.util.Log;
 
 import com.fishbowl.app.services.ApiKeyRedactor;
 import com.termux.BuildConfig;
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.IOException;
 import java.io.BufferedReader;
@@ -249,7 +248,7 @@ public class JellyfinController {
         int activeCount = 0;
         long totalBytes = 0;
         try {
-            File transcodeDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".cache/jellyfin/transcodes");
+            File transcodeDir = new File(AppPaths.HOME_DIR, ".cache/jellyfin/transcodes");
             if (transcodeDir.exists() && transcodeDir.isDirectory()) {
                 File[] files = transcodeDir.listFiles();
                 if (files != null) {
@@ -301,7 +300,7 @@ public class JellyfinController {
         long storageFreeMb = 0;
         long storageTotalMb = 0;
         try {
-            android.os.StatFs stat = new android.os.StatFs(TermuxConstants.TERMUX_FILES_DIR.getAbsolutePath());
+            android.os.StatFs stat = new android.os.StatFs(AppPaths.FILES_DIR.getAbsolutePath());
             storageFreeMb = stat.getAvailableBytes() / (1024 * 1024);
             storageTotalMb = stat.getTotalBytes() / (1024 * 1024);
         } catch (Throwable ignored) {}
@@ -364,7 +363,7 @@ public class JellyfinController {
 
     public static long getAvailableInternalStorageMb() {
         try {
-            StatFs stat = new StatFs(TermuxConstants.TERMUX_FILES_DIR.getAbsolutePath());
+            StatFs stat = new StatFs(AppPaths.FILES_DIR.getAbsolutePath());
             return stat.getAvailableBytes() / (1024 * 1024);
         } catch (Throwable t) {
             return 1024;
@@ -592,7 +591,7 @@ public class JellyfinController {
      *    → survives app restart, server restart, runtime re-bootstrap, APK update
      */
     private static File getProgramDataDir() {
-        return new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin");
+        return new File(AppPaths.HOME_DIR, ".local/share/jellyfin");
     }
 
     // ── Commands ───────────────────────────────────────────────────────────────
@@ -900,7 +899,7 @@ public class JellyfinController {
                 return;
             }
 
-            File prefixDir   = TermuxConstants.TERMUX_PREFIX_DIR;
+            File prefixDir   = AppPaths.PREFIX_DIR;
             File dotnetBin   = new File(prefixDir, "lib/dotnet/dotnet");
             File jellyfinDll = new File(prefixDir, "lib/jellyfin/jellyfin.dll");
             File ffmpegBin   = new File(prefixDir, "opt/jellyfin/bin/ffmpeg");
@@ -927,7 +926,7 @@ public class JellyfinController {
             ServerPrograms.link(ctx != null ? ctx : appContext);
             TmdbHost.apply(dataDir);
 
-            File homeDir     = TermuxConstants.TERMUX_HOME_DIR;
+            File homeDir     = AppPaths.HOME_DIR;
             File configDir   = new File(homeDir, ".config/jellyfin");
             File cacheDir    = new File(homeDir, ".cache/jellyfin");
             File logDir      = new File(dataDir, "log");
@@ -1329,7 +1328,7 @@ public class JellyfinController {
 
         // Automatic SQLite database health check & healing during crash recovery
         try {
-            File dbFile = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
+            File dbFile = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
             if (dbFile.exists() && !BackupRestoreManager.isDatabaseHealthy(dbFile)) {
                 synchronized (this) {
                     appendLogLocked("Detected corrupted SQLite database or torn WAL log. Auto-healing before restart...");

@@ -1,6 +1,5 @@
 package com.fishbowl.app;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
@@ -29,7 +28,7 @@ final class LibraryFolders {
     private LibraryFolders() {}
 
     static File ofThisPhone() {
-        return new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/root/default");
+        return new File(AppPaths.HOME_DIR, ".local/share/jellyfin/root/default");
     }
 
     static List<Folder> list(File libraries) {

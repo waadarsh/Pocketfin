@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -52,14 +51,14 @@ public final class JellyfinEncodingConfig {
     private JellyfinEncodingConfig() {}
 
     public static File getEncodingXmlFile() {
-        File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+        File homeDir = AppPaths.HOME_DIR;
         File configDir = new File(homeDir, ".config/jellyfin");
         if (!configDir.exists()) configDir.mkdirs();
         return new File(configDir, "encoding.xml");
     }
 
     public static String getDefaultFFmpegPath() {
-        File prefix = TermuxConstants.TERMUX_PREFIX_DIR;
+        File prefix = AppPaths.PREFIX_DIR;
         File optBin = new File(prefix, "opt/jellyfin/bin/ffmpeg");
         if (optBin.exists()) return optBin.getAbsolutePath();
         File usrBin = new File(prefix, "bin/ffmpeg");
@@ -68,7 +67,7 @@ public final class JellyfinEncodingConfig {
     }
 
     public static String getDefaultTranscodePath() {
-        File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+        File homeDir = AppPaths.HOME_DIR;
         File cacheDir = new File(homeDir, ".cache/jellyfin/transcodes");
         if (!cacheDir.exists()) cacheDir.mkdirs();
         return cacheDir.getAbsolutePath();

@@ -112,7 +112,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.termux.R;
-import com.termux.shared.termux.TermuxConstants;
 
 
 import android.util.Log;
@@ -1595,7 +1594,7 @@ public final class FishbowlActivity extends AppCompatActivity
             ));
 
             // 3b. Jellyfin Database & Journal Health Check
-            File jfDbFile = new File(com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
+            File jfDbFile = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
             if (jfDbFile.exists()) {
                 boolean isDbOk = BackupRestoreManager.isDatabaseHealthy(jfDbFile);
                 File walFile = new File(jfDbFile.getParentFile(), "jellyfin.db-wal");
@@ -2667,8 +2666,8 @@ public final class FishbowlActivity extends AppCompatActivity
                 // Query connected external storage safely on background thread
                 List<StorageDriveHelper.DriveInfo> extDrives = MediaStorageManager.getConnectedExternalDrives(this);
 
-                File prefix = com.termux.shared.termux.TermuxConstants.TERMUX_PREFIX_DIR;
-                File home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR;
+                File prefix = AppPaths.PREFIX_DIR;
+                File home = AppPaths.HOME_DIR;
                 File servicesDir = new File(home, "services");
                 File dataDir = new File(home, ".local/share/jellyfin");
                 File configDir = new File(home, ".config");
@@ -3661,7 +3660,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 return;
             }
             boolean allSuccess = true;
-            File home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR;
+            File home = AppPaths.HOME_DIR;
             File jellyfinCache = new File(home, ".cache/jellyfin");
             File appCache = getCacheDir();
 
@@ -3951,7 +3950,7 @@ public final class FishbowlActivity extends AppCompatActivity
 
         if (crashLoop) {
             boolean dbCorrupt = !BackupRestoreManager.isDatabaseHealthy(
-                    new File(com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data/jellyfin.db"));
+                    new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data/jellyfin.db"));
             homeUi.setResetCrashLabel(dbCorrupt ? "Repair database and restart" : "Reset crash loop and restart");
         } else {
             homeUi.setResetCrashLabel(null);

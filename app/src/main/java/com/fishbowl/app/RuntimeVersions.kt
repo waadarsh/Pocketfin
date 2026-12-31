@@ -5,7 +5,6 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.termux.shared.termux.TermuxConstants
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -35,7 +34,7 @@ object RuntimeVersions {
     @JvmOverloads
     fun refresh(changed: Runnable? = null) {
         reader.execute {
-            val prefix = TermuxConstants.TERMUX_PREFIX_DIR
+            val prefix = AppPaths.PREFIX_DIR
             val deps = File(prefix, "lib/jellyfin/jellyfin.deps.json")
             val shared = File(prefix, "lib/dotnet/shared/Microsoft.NETCore.App")
             val program = File(prefix, "opt/jellyfin/bin/ffmpeg")

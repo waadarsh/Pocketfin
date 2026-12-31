@@ -4,7 +4,6 @@ import android.content.Context;
 import android.system.Os;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -35,7 +34,7 @@ public final class ServerPrograms {
 
     /** The native library folder moves with every app update, so this runs before every start. */
     public static void link(Context context) {
-        link(TermuxConstants.TERMUX_PREFIX_DIR, new File(context.getApplicationInfo().nativeLibraryDir),
+        link(AppPaths.PREFIX_DIR, new File(context.getApplicationInfo().nativeLibraryDir),
                 (target, link) -> Os.symlink(target, link.getAbsolutePath()));
     }
 

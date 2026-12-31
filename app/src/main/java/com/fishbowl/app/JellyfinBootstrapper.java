@@ -4,7 +4,6 @@ import android.content.Context;
 import android.system.Os;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -61,10 +60,10 @@ public class JellyfinBootstrapper {
         if (isInitializedCached != null && isInitializedCached) {
             return true;
         }
-        File marker = new File(TermuxConstants.TERMUX_FILES_DIR, INITIALIZED_MARKER_FILE);
-        File jellyfinDll = new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib/jellyfin/jellyfin.dll");
-        File dotnetBin = new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib/dotnet/dotnet");
-        File ffmpegBin = new File(TermuxConstants.TERMUX_PREFIX_DIR, "opt/jellyfin/bin/ffmpeg");
+        File marker = new File(AppPaths.FILES_DIR, INITIALIZED_MARKER_FILE);
+        File jellyfinDll = new File(AppPaths.PREFIX_DIR, "lib/jellyfin/jellyfin.dll");
+        File dotnetBin = new File(AppPaths.PREFIX_DIR, "lib/dotnet/dotnet");
+        File ffmpegBin = new File(AppPaths.PREFIX_DIR, "opt/jellyfin/bin/ffmpeg");
         // An app update moves the packaged programs, so point the links at them before looking
         if (context != null && marker.exists()) ServerPrograms.link(context);
         boolean ready = marker.exists() && jellyfinDll.exists() && dotnetBin.exists() && ffmpegBin.exists();
@@ -88,7 +87,7 @@ public class JellyfinBootstrapper {
     }
 
     private static RuntimeInstall runtimeInstall() {
-        return new RuntimeInstall(TermuxConstants.TERMUX_FILES_DIR, TermuxConstants.TERMUX_PREFIX_DIR);
+        return new RuntimeInstall(AppPaths.FILES_DIR, AppPaths.PREFIX_DIR);
     }
 
     /**
@@ -141,13 +140,13 @@ public class JellyfinBootstrapper {
     public static void addPathFix(Context context, java.util.Map<String, String> env) {
         File lib = new File(context.getApplicationInfo().nativeLibraryDir, "libpathfix.so");
         if (!lib.exists()) return;
-        env.put("POCKETFIN_PREFIX", TermuxConstants.TERMUX_PREFIX_DIR.getAbsolutePath());
+        env.put("POCKETFIN_PREFIX", AppPaths.PREFIX_DIR.getAbsolutePath());
         env.put("LD_PRELOAD", lib.getAbsolutePath());
     }
 
     public static void ensureNetworkConfig(Context context) {
         try {
-            File prefixDir = TermuxConstants.TERMUX_PREFIX_DIR;
+            File prefixDir = AppPaths.PREFIX_DIR;
             File tmpDir = new File(prefixDir, "tmp");
             if (!tmpDir.exists()) tmpDir.mkdirs();
 
@@ -167,9 +166,9 @@ public class JellyfinBootstrapper {
             }
 
             // Ensure CA Root certificate symlinks for OpenSSL and .NET SslStream
-            File certPem = new File(TermuxConstants.TERMUX_PREFIX_DIR, "etc/tls/cert.pem");
+            File certPem = new File(AppPaths.PREFIX_DIR, "etc/tls/cert.pem");
             if (certPem.exists()) {
-                File sslDir = new File(TermuxConstants.TERMUX_PREFIX_DIR, "etc/ssl");
+                File sslDir = new File(AppPaths.PREFIX_DIR, "etc/ssl");
                 if (!sslDir.exists()) sslDir.mkdirs();
                 File sslCertsDir = new File(sslDir, "certs");
                 if (!sslCertsDir.exists()) sslCertsDir.mkdirs();
@@ -188,7 +187,7 @@ public class JellyfinBootstrapper {
                     } catch (Exception ignored) {}
                 }
 
-                File pkiDir = new File(TermuxConstants.TERMUX_PREFIX_DIR, "etc/pki/tls/certs");
+                File pkiDir = new File(AppPaths.PREFIX_DIR, "etc/pki/tls/certs");
                 if (!pkiDir.exists()) pkiDir.mkdirs();
                 File pkiBundle = new File(pkiDir, "ca-bundle.crt");
                 if (!pkiBundle.exists()) {
@@ -209,7 +208,7 @@ public class JellyfinBootstrapper {
 
     public static void ensureStorageSymlinks() {
         try {
-            File homeDir = TermuxConstants.TERMUX_HOME_DIR;
+            File homeDir = AppPaths.HOME_DIR;
             if (!homeDir.exists()) homeDir.mkdirs();
 
             // 1. Symlink /storage/emulated/0 to ~/storage/shared
@@ -243,7 +242,7 @@ public class JellyfinBootstrapper {
 
     public static void ensureJellyfinNetworkXml() {
         try {
-            File configDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".config/jellyfin");
+            File configDir = new File(AppPaths.HOME_DIR, ".config/jellyfin");
             if (!configDir.exists()) configDir.mkdirs();
 
             File networkXml = new File(configDir, "network.xml");
@@ -266,7 +265,7 @@ public class JellyfinBootstrapper {
 
     public static void ensureNativeLibrarySymlinks() {
         try {
-            File libDir = new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib");
+            File libDir = new File(AppPaths.PREFIX_DIR, "lib");
             if (!libDir.exists() || !libDir.isDirectory()) return;
 
             // 1. Repair libexpat.so.1 soname symlink if missing or pointing to non-existent target
@@ -434,7 +433,7 @@ public class JellyfinBootstrapper {
     /** Puts the 16 KB aligned WebP files over the bundled ones. Cheap when already done. */
     public static void deployAlignedWebp(Context context) {
         if (context == null) return;
-        deployAlignedWebp(context.getAssets()::open, TermuxConstants.TERMUX_PREFIX_DIR);
+        deployAlignedWebp(context.getAssets()::open, AppPaths.PREFIX_DIR);
     }
 
     static void deployAlignedWebp(AssetSource assets, File prefixDir) {
@@ -528,8 +527,8 @@ public class JellyfinBootstrapper {
         try {
             // Left behind by a version that put the bundle together here first
             new File(context.getCacheDir(), "jellyfin-bootstrap.tar.gz").delete();
-            File filesDir = TermuxConstants.TERMUX_FILES_DIR;
-            boolean replacing = new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib/jellyfin/jellyfin.dll").exists();
+            File filesDir = AppPaths.FILES_DIR;
+            boolean replacing = new File(AppPaths.PREFIX_DIR, "lib/jellyfin/jellyfin.dll").exists();
             long requiredBytes = replacing ? MIN_REPLACING_BYTES : MIN_REQUIRED_BYTES;
             try {
                 if (!filesDir.exists()) {
@@ -585,7 +584,7 @@ public class JellyfinBootstrapper {
             Log.e(TAG, "Failed to initialize Jellyfin bootstrap environment", e);
             String errorMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             String fullErr = "Bootstrap extraction failed: " + errorMsg;
-            if (installing && new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib/jellyfin/jellyfin.dll").exists()) {
+            if (installing && new File(AppPaths.PREFIX_DIR, "lib/jellyfin/jellyfin.dll").exists()) {
                 fullErr += ". The previous runtime was not changed.";
             }
             setLastError(fullErr);

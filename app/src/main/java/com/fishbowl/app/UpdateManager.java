@@ -16,7 +16,6 @@ import android.util.Log;
 
 import androidx.core.content.FileProvider;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -957,10 +956,10 @@ public final class UpdateManager {
         long freeBytes = filesDir.getUsableSpace();
         boolean storageOk = freeBytes >= 1000L * 1024L * 1024L;
 
-        File dotnetBin = new File(TermuxConstants.TERMUX_PREFIX_DIR, "lib/dotnet/dotnet");
+        File dotnetBin = new File(AppPaths.PREFIX_DIR, "lib/dotnet/dotnet");
         boolean dotnetOk = dotnetBin.exists();
 
-        File ffmpegBin = new File(TermuxConstants.TERMUX_PREFIX_DIR, "opt/jellyfin/bin/ffmpeg");
+        File ffmpegBin = new File(AppPaths.PREFIX_DIR, "opt/jellyfin/bin/ffmpeg");
         boolean ffmpegOk = ffmpegBin.exists();
 
         boolean allOk = isArm64 && apiOk && storageOk && dotnetOk && ffmpegOk;

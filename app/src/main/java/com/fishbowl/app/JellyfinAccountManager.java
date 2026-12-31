@@ -8,7 +8,6 @@ import android.database.sqlite.SQLiteDatabase;
 import android.os.Environment;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -83,7 +82,7 @@ public final class JellyfinAccountManager {
      * Resolves the primary active Jellyfin SQLite database location.
      */
     public static File getJellyfinDatabaseFile() {
-        File internal = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
+        File internal = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
         if (internal.exists() && internal.canRead()) {
             return internal;
         }

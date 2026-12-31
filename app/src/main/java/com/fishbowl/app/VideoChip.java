@@ -5,7 +5,6 @@ import android.os.Build;
 import android.system.Os;
 import android.util.Log;
 
-import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,12 +40,12 @@ public final class VideoChip {
     }
 
     public static boolean isSwitchedOn() {
-        return new File(TermuxConstants.TERMUX_PREFIX_DIR, SWITCH_FILE).exists();
+        return new File(AppPaths.PREFIX_DIR, SWITCH_FILE).exists();
     }
 
     /** The launcher reads this file at the start of every transcode, so no restart is needed. */
     public static boolean setSwitchedOn(boolean on) {
-        File flag = new File(TermuxConstants.TERMUX_PREFIX_DIR, SWITCH_FILE);
+        File flag = new File(AppPaths.PREFIX_DIR, SWITCH_FILE);
         try {
             if (on) return flag.exists() || flag.createNewFile();
             return !flag.exists() || flag.delete();
@@ -59,10 +58,10 @@ public final class VideoChip {
     public static void deploy(Context context) {
         if (context == null) return;
         Linker linker = (target, link) -> Os.symlink(target, link.getAbsolutePath());
-        deploy(TermuxConstants.TERMUX_PREFIX_DIR, new File("/system/lib64"), linker);
-        copyGpuDriver(TermuxConstants.TERMUX_PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"));
+        deploy(AppPaths.PREFIX_DIR, new File("/system/lib64"), linker);
+        copyGpuDriver(AppPaths.PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"));
         // Decoder tone mapping arrived with Android 12
-        notePipe(TermuxConstants.TERMUX_PREFIX_DIR,
+        notePipe(AppPaths.PREFIX_DIR,
                 Build.VERSION.SDK_INT >= 31 ? context.getApplicationInfo().sourceDir : null);
     }
 
