@@ -3,6 +3,7 @@ package com.fishbowl.app;
 import android.app.Activity;
 import android.app.Application;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -18,6 +19,11 @@ import androidx.core.view.WindowInsetsCompat;
 final class SystemBarPadding implements Application.ActivityLifecycleCallbacks {
     @Override
     public void onActivityStarted(Activity activity) {
+        // The window behind the screens shows while they open and close. The app forces night mode on
+        // its activities, so it is the phone's own setting that says whether they are dark.
+        if (com.fishbowl.app.ui.Oled.wanted(activity) && com.fishbowl.app.ui.PocketfinDialogKt.systemIsDark()) {
+            activity.getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
         // The main screen places its own content around the bars, so its theme reaches behind them
         if (activity instanceof FishbowlActivity || activity instanceof JellyfinStorageActivity || activity instanceof ServerAdminActivity

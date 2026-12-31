@@ -80,6 +80,9 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
     @Override 
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (com.fishbowl.app.ui.Oled.wanted(this)) {
+            getTheme().applyStyle(R.style.ThemeOverlay_Pocketfin_Web_Oled, true);
+        }
         if (getSupportActionBar() != null) {
             getSupportActionBar().hide();
         }
@@ -476,7 +479,7 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
         super.onStart();
         // Match the strip behind the status bar to the bar above the page
         View content = findViewById(android.R.id.content);
-        if (content != null) content.setBackgroundColor(Color.parseColor("#101526"));
+        if (content != null) content.setBackgroundColor(com.fishbowl.app.ui.Oled.wanted(this) ? COLOR_BG : Color.parseColor("#101526"));
     }
 
     /**

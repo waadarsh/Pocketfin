@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
 // Taken from the app icon: purple #AA5CC3 to blue #00A4DC on navy #101526
 private val DarkColors = darkColorScheme(
@@ -35,6 +36,18 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF32374A),
     outline = Color(0xFF8F90A1),
     outlineVariant = Color(0xFF454859),
+)
+
+// The same colours on true black. Containers stay a step above it, so that cards can still be seen.
+private val OledColors = DarkColors.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF101218),
+    surfaceContainer = Color(0xFF15171F),
+    surfaceContainerHigh = Color(0xFF1C1F29),
+    surfaceContainerHighest = Color(0xFF272B37),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -69,11 +82,17 @@ private val LightColors = expressiveLightColorScheme().copy(
 /** Material has no warning role, so the log's warnings get their own amber. */
 internal fun warningColor(dark: Boolean) = if (dark) Color(0xFFF5C76E) else Color(0xFF7A5900)
 
+internal fun pocketfinColors(dark: Boolean, oled: Boolean) = when {
+    !dark -> LightColors
+    oled -> OledColors
+    else -> DarkColors
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PocketfinTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialExpressiveTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = pocketfinColors(dark, Oled.wanted(LocalContext.current)),
         motionScheme = MotionScheme.expressive(),
         content = content,
     )

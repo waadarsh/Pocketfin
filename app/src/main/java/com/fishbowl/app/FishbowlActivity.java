@@ -473,6 +473,7 @@ public final class FishbowlActivity extends AppCompatActivity
 
         setContentView(buildMainPixelShell());
         setupSystemBarsAndInsets();
+        com.fishbowl.app.ui.Oled.applySplash(this); // again, in case the choice came from a restore
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         registerUsbReceiver();
 
@@ -1208,7 +1209,8 @@ public final class FishbowlActivity extends AppCompatActivity
         bars.setAppearanceLightStatusBars(light);
         bars.setAppearanceLightNavigationBars(light);
         // Shows around a screen that is sliding or held aside, so it is the screens' own colour
-        if (contentContainer != null) contentContainer.setBackgroundColor(Color.parseColor(light ? "#FCF8FF" : "#101526"));
+        String dark = com.fishbowl.app.ui.Oled.wanted(this) ? "#000000" : "#101526";
+        if (contentContainer != null) contentContainer.setBackgroundColor(Color.parseColor(light ? "#FCF8FF" : dark));
     }
 
 
@@ -2118,6 +2120,14 @@ public final class FishbowlActivity extends AppCompatActivity
     public void setWebTheme(boolean on) {
         WebTheme.setOn(this, on);
         settingsUi.setWebTheme(on);
+    }
+
+    @Override
+    public void setOled(boolean on) {
+        com.fishbowl.app.ui.Oled.choose(this, on);
+        com.fishbowl.app.ui.Oled.applySplash(this);
+        applySystemBarStyle();
+        com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(this);
     }
 
     @Override

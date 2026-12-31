@@ -241,6 +241,9 @@ private fun General(ui: SettingsUi, actions: SettingsActions) {
                 Switch(checked = Frost.wanted(context), onCheckedChange = { Frost.choose(context, it) }, enabled = Frost.supported)
             },
         )
+        SettingRow("OLED black", "True black instead of navy when dark, including the Jellyfin pages and widget", trailing = {
+            Switch(checked = Oled.wanted(context), onCheckedChange = actions::setOled)
+        })
         SettingRow("Start on app launch", "Start the Jellyfin server when you open Pocketfin", trailing = {
             Switch(checked = ui.autoStart, onCheckedChange = actions::setAutoStart)
         })

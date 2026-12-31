@@ -55,19 +55,43 @@ public final class WebTheme {
         return out.append('"').toString();
     }
 
+    /** The theme's dark surfaces and their true black stand-ins, as in ui/PocketfinTheme.kt. */
+    private static final String[][] OLED = {
+            {"#101526", "#000000"}, {"16, 21, 38", "0, 0, 0"},
+            {"#181d2f", "#101218"},
+            {"#1c2134", "#15171f"}, {"28 33 52", "21 23 31"},
+            {"#272c3f", "#1c1f29"},
+            {"#32374a", "#272b37"},
+    };
+
+    static String oled(String css) {
+        for (String[] colour : OLED) css = css.replace(colour[0], colour[1]);
+        return css;
+    }
+
     /** Adds the style to the page, or takes it away when the theme is off. */
     static String script(boolean on, String css) {
+        return script(on, css, false);
+    }
+
+    /**
+     * @param last puts the style after the whole page. The server's Custom CSS has the theme's usual
+     *             colours and may sit in the body, where it would otherwise win over the black ones.
+     */
+    static String script(boolean on, String css, boolean last) {
         String remove = "var s=document.getElementById('" + ELEMENT + "');";
         if (!on) return "(function(){" + remove + "if(s)s.remove();})();";
         return "(function(){" + remove
                 + "if(!s){s=document.createElement('style');s.id='" + ELEMENT + "';}"
                 + "s.textContent=" + literal(css) + ";"
-                + "(document.head||document.documentElement).appendChild(s);})();";
+                + (last ? "document.documentElement" : "(document.head||document.documentElement)") + ".appendChild(s);})();";
     }
 
     static String script(Context context) {
         String css = css(context);
-        return css == null ? script(false, "") : script(true, css);
+        if (css == null) return script(false, "");
+        boolean black = com.fishbowl.app.ui.Oled.wanted(context);
+        return script(true, black ? oled(css) : css, black);
     }
 
     /** The theme's style sheet, or null when the theme is off or cannot be read. */

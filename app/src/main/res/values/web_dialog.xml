@@ -13,4 +13,13 @@
         <item name="android:colorControlNormal">#C6C5D8</item>
         <item name="android:textColorPrimary">#E2E2EF</item>
     </style>
+
+    <!-- The same for OLED black -->
+    <style name="ThemeOverlay.Pocketfin.Web.Oled" parent="">
+        <item name="android:alertDialogTheme">@style/Theme.Pocketfin.WebDialog.Oled</item>
+    </style>
+
+    <style name="Theme.Pocketfin.WebDialog.Oled">
+        <item name="android:windowBackground">@drawable/web_dialog_background_oled</item>
+    </style>
 </resources>

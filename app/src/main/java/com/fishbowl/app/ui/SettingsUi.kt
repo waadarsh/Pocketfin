@@ -126,6 +126,7 @@ interface SettingsActions {
     fun runDiagnostics()
     fun setVideoChip(on: Boolean)
     fun setWebTheme(on: Boolean)
+    fun setOled(on: Boolean)
     fun setMemoryProfile(key: String)
     fun showBenchmarks()
 

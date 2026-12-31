@@ -174,6 +174,9 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
                 : small ? R.layout.widget_small
                 : size == WidgetFormat.Size.MEDIUM ? R.layout.widget_medium : R.layout.widget_large;
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
+        // Set either way: the launcher may draw this over the widget it already has
+        views.setInt(android.R.id.background, "setBackgroundResource",
+                com.fishbowl.app.ui.Oled.wanted(context) ? R.drawable.widget_bg_card_oled : R.drawable.widget_bg_card);
         views.setOnClickPendingIntent(android.R.id.background, activity(context, 100,
                 new Intent(context, FishbowlActivity.class)
                         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)));

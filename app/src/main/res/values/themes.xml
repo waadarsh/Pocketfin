@@ -9,5 +9,8 @@
     <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar"/>
     <!-- TermuxApp DayNight NoActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar"/>
+
+    <!-- The launch window with OLED black on; black only in values-night, see ui/Oled.kt -->
+    <style name="Theme.Pocketfin.Splash.Oled" parent="Theme.TermuxApp.DayNight.NoActionBar"/>
 </resources>
 

@@ -34,6 +34,18 @@ public class WebThemeTest {
     }
 
     @Test
+    public void oledLeavesNoNavyAndGoesAfterTheServersStyle() throws IOException {
+        String css = WebTheme.oled(new String(Files.readAllBytes(Paths.get("src/main/assets/pocketfin-web.css")),
+                StandardCharsets.UTF_8));
+        for (String navy : new String[]{"#101526", "#181d2f", "#1c2134", "#272c3f", "#32374a", "16, 21, 38", "28 33 52"}) {
+            Assert.assertFalse(navy, css.contains(navy));
+        }
+        Assert.assertTrue(css.contains("--jf-palette-background-default: #000000"));
+        Assert.assertTrue(WebTheme.script(true, "body{}", true).contains("document.documentElement.appendChild(s)"));
+        Assert.assertTrue(WebTheme.script(true, "body{}").contains("(document.head||document.documentElement)"));
+    }
+
+    @Test
     public void theStyleSheetLoadsNothingFromOutside() throws IOException {
         String css = new String(Files.readAllBytes(Paths.get("src/main/assets/pocketfin-web.css")),
                 StandardCharsets.UTF_8);
