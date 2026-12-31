@@ -574,6 +574,9 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
             Text("Scan all", Modifier.padding(start = Dimens.s))
         }
     }
+    if (ui.libraries.isNotEmpty()) {
+        FilledTonalButton(onClick = actions::browseItems, Modifier.fillMaxWidth()) { Text("Browse and fix items") }
+    }
     if (ui.libraries.isEmpty()) {
         SectionCard { Text("No libraries yet. Add one and pick the folder that holds its files.") }
     }
@@ -639,6 +642,7 @@ private fun LibraryMenu(library: String, actions: AdminActions, modifier: Modifi
             }
             item("Rename", actions::renameLibrary)
             item("Options", actions::libraryOptions)
+            item("Languages and sources", actions::librarySources)
             item("Remove library", actions::removeLibrary)
         }
     }

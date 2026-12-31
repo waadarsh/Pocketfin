@@ -89,7 +89,7 @@ class AdminUi {
     var plugins by mutableStateOf<List<PluginRow>?>(null)
 }
 
-interface AdminActions : AdminServerActions {
+interface AdminActions : AdminServerActions, AdminItemActions {
     fun close()
     fun retry()
     fun setUpServer()
