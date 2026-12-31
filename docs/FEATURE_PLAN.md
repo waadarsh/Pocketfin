@@ -185,6 +185,11 @@ in MKV repair, and devices other than the S23.
 1.15.1: recently added posters removed from Home. They belong in the admin screens planned for 2.0.0; the code
 (HomePosters, LibraryPosters, ui/PosterSection) is kept for that.
 
+1.17.0 (prepared on `feat/console-server`, not tried on a phone): the admin screens of
+`CONSOLE_SERVER_PLAN.md` (first-time setup, a Server page, user permissions, a switch to run without the
+web client), with the posters on the dashboard (`HomePosters` is now `RecentPosters`). The web client
+stays and stays on by default.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

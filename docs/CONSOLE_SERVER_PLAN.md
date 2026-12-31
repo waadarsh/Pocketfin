@@ -1,9 +1,9 @@
 # Pocketfin 2.0.0: a console-only server
 
-2.0.0 runs Jellyfin as a server only, without Jellyfin's web client, and is set up and run from
-Pocketfin's own screens through the server's API. Confirmed by the owner. **Still open:** whether the
-web client is left out of the runtime altogether, or stays in it, off by default. Until that is
-answered it is on by default and can be turned off under Your server, Server.
+Pocketfin is set up and run from its own screens through the server's API, and can run Jellyfin
+without its web client. **Decided by the owner (2027-01-01): the web client stays in the runtime and
+stays on by default.** It can be turned off under Your server, Server. The sections below on what
+stops working apply only to a server whose owner has turned it off.
 
 Paths are relative to `app/src/main/java/com/fishbowl/app/`.
 
@@ -77,7 +77,7 @@ Bold in the middle column is new in phase 1.
 
 ## Phases
 
-**Phase 1 (done on `feat/console-server`, not tried on a phone).** Native setup with server name,
+**Phase 1 (done on `feat/console-server`, with `main` 1.15.1 merged in; not tried on a phone).** Native setup with server name,
 language and country, then the first library; a setup that stopped half way can be finished; a Server
 page (name, language, country, Quick Connect, API keys, plugins); user permissions; the switch that
 starts the server with `--nowebclient`; the PC check script.
@@ -91,20 +91,10 @@ starts the server with `--nowebclient`; the PC check script.
 5. Server log files and task schedules.
 6. Rework Home, Settings and the widget for a server with no web pages.
 
-**Phase 3: release.** Set the chosen default. If the web client is dropped: delete
-`JellyfinWebActivity`, `WebTheme`, `BrandingCss`, `WebFolderPicker`, `WebPasswordCapture` and
-`WebViews`, remove `jellyfin-web` in `tools/slim-bootstrap.py` and publish a new runtime (size saving
-not measured). Say plainly in the release notes which apps stop working.
+**Phase 3: release.** Nothing to remove, as the web client stays. The release notes should say
+plainly which apps stop working if it is turned off.
 
 Left out unless asked for: Live TV, branding, parental schedules.
-
-## The decision
-
-- **Off by default, kept in the runtime (recommended).** 2.0.0 is console only out of the box, and an
-  owner whose TV or iPhone stops working turns it back on with one switch and a restart. Costs the
-  app size of the web client and keeps the web code.
-- **Dropped.** Smaller and simpler, but official phone apps, LG TVs and browsers stop for everyone,
-  with no way back short of another release.
 
 ## Test on the phone
 
@@ -130,8 +120,22 @@ it: that deletes the server's data.**
 First-time setup needs a new server (after Reset Jellyfin, which erases it): test it only on a phone
 whose server can be thrown away.
 
+9. Dashboard: "Recently added" shows posters and a tap opens the item. With the web client off they
+   show but do not open. Home has none.
+10. With the web client off and Pocketfin not signed in (a fresh install only), the sign-in screen
+    offers "Turn the web client back on".
+
 ## Recently added posters
 
-User's decision (2027-01-01): they do not belong on Home (removed in 1.15.1) but in the 2.0.0 admin screens. The code is
-still in the app (HomePosters, LibraryPosters, ui/PosterSection); move it into "Your server" after rebasing onto 1.15.1.
-The Jellyfin web client stays on.
+On the dashboard of "Your server" (`RecentPosters`, `LibraryPosters`, `ui/PosterSection`), in place of
+the list of titles that was there. They were taken off Home in 1.15.1 and stay off it. An item opens
+in the web client, so with that off the posters cannot be tapped.
+
+## Fixed in the admin screens after merging
+
+- An administrator that Jellyfin turned off after wrong passwords could not be turned on again, and
+  still counted as a second administrator, so the last working one could be demoted or deleted.
+- Permissions, library access and library options were saved from what had been read earlier, which
+  could undo a newer change (for options, the library's folders too). Each is now read again first.
+- With the web client off and no sign-in, there was no way to turn it back on. The sign-in and
+  "not answering" screens now offer it.
