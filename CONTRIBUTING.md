@@ -90,6 +90,9 @@ adb install -r -d app/build/outputs/apk/debug/Pocketfin-*-debug-*.apk
 # Check that release code compiles (signed with the public testkey, do not publish)
 ./gradlew assembleRelease -PvalidateReleaseCompilation=true
 
+# Check that the native code in an APK loads with 16 KB memory pages (CI runs this)
+python3 tools/check-16kb.py app/build/outputs/apk/debug/*.apk
+
 # Compile production release universal APK (needs FISHBOWL_RELEASE_KEYSTORE_PATH)
 ./gradlew assembleRelease
 ```

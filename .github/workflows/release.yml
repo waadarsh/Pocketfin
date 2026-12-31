@@ -198,6 +198,9 @@ jobs:
             -PappVersionCode="$APP_VERSION_CODE" \
             -PappVersionName="$APP_VERSION_NAME"
 
+      - name: Check 16 KB Page Alignment
+        run: python3 tools/check-16kb.py app/build/outputs/apk/release/*.apk
+
       - name: Verify Release Assets & Generate SHA-256 Checksums
         id: checksums
         run: |

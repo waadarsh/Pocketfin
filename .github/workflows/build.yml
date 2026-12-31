@@ -67,6 +67,9 @@ jobs:
       - name: Validate Release Build Compilation
         run: ./gradlew assembleRelease -PvalidateReleaseCompilation=true
 
+      - name: Check 16 KB Page Alignment
+        run: python3 tools/check-16kb.py app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
+
       - name: Verify Build Artifacts & Compute Checksums
         run: |
           echo "### CI Build Verification Summary" >> $GITHUB_STEP_SUMMARY
