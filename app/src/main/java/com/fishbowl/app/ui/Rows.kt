@@ -27,7 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import com.termux.R
+import com.fishbowl.app.R
 
 /** Rows that belong together: round at the outer corners, barely rounded between them. */
 @Composable

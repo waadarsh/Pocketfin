@@ -90,8 +90,8 @@ public class UpdateManagerSecurityTest {
         Assert.assertEquals(1000099, UpdateManager.parseVersionCodeFromTag("v1.0.0"));
         Assert.assertEquals(1020305, UpdateManager.parseVersionCodeFromTag("1.2.3-beta.5"));
         // The running app must carry the code its own version name stands for.
-        Assert.assertEquals(com.termux.BuildConfig.VERSION_CODE,
-                UpdateManager.parseVersionCodeFromTag(com.termux.BuildConfig.VERSION_NAME));
+        Assert.assertEquals(BuildConfig.VERSION_CODE,
+                UpdateManager.parseVersionCodeFromTag(BuildConfig.VERSION_NAME));
 
         // Each release is higher than the one before it, and all are above the old 101418.
         String[] inOrder = {"v1.0.0-beta.1", "v1.0.0-beta.2", "v1.0.0", "v1.0.1-beta.1", "v1.1.0", "v2.0.0-beta.1"};

@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import com.termux.R
+import com.fishbowl.app.R
 import io.github.waadarsh.expressivecharts.AreaChart
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.GaugeChart

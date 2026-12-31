@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat;
 
 import com.fishbowl.app.importer.BatchImport;
 import com.fishbowl.app.importer.MovieImportActivity;
-import com.termux.R;
 
 /**
  * Shows an import's progress in a notification and keeps the app working while it runs, also when

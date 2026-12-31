@@ -31,7 +31,7 @@ import com.fishbowl.app.FishbowlActivity;
 import com.fishbowl.app.JellyfinServerService;
 import com.fishbowl.app.JellyfinWebActivity;
 import com.fishbowl.app.PlayingCount;
-import com.termux.R;
+import com.fishbowl.app.R;
 
 import java.io.IOException;
 import java.util.ArrayList;

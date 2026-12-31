@@ -16,7 +16,6 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
-import com.termux.R;
 
 import java.net.Inet4Address;
 import java.net.NetworkInterface;

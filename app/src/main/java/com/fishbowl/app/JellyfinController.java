@@ -6,7 +6,6 @@ import android.os.StatFs;
 import android.util.Log;
 
 import com.fishbowl.app.services.ApiKeyRedactor;
-import com.termux.BuildConfig;
 
 import java.io.IOException;
 import java.io.BufferedReader;

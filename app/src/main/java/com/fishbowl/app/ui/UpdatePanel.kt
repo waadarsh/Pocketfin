@@ -33,7 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.termux.R
+import com.fishbowl.app.R
 
 /** What the update card is showing. */
 enum class UpdatePhase { IDLE, CHECKING, DOWNLOADING, VERIFYING, ERROR }

@@ -11,7 +11,6 @@ import com.fishbowl.app.ui.StorageDrive;
 import com.fishbowl.app.ui.StorageUi;
 import com.fishbowl.app.ui.StorageViews;
 import com.fishbowl.app.ui.Tone;
-import com.termux.R;
 
 import android.Manifest;
 import android.content.ClipData;

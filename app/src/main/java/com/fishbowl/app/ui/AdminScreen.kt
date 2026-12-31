@@ -51,7 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
-import com.termux.R
+import com.fishbowl.app.R
 import io.github.waadarsh.expressivecharts.BarChart
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.ChartSkeleton

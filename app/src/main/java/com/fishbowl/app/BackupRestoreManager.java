@@ -253,8 +253,8 @@ public final class BackupRestoreManager {
                         new File(stagingDir, "jellyfin_plugins"), "jellyfin_plugins", itemsArray);
 
                 // 3. Create Metadata Manifest with dynamic application version info
-                String appVersion = com.termux.BuildConfig.VERSION_NAME;
-                long appVersionCode = com.termux.BuildConfig.VERSION_CODE;
+                String appVersion = BuildConfig.VERSION_NAME;
+                long appVersionCode = BuildConfig.VERSION_CODE;
                 if (context != null) {
                     try {
                         android.content.pm.PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);

@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import com.termux.R
+import com.fishbowl.app.R
 
 /** What the loading view over the Jellyfin page says. */
 class WebUi {

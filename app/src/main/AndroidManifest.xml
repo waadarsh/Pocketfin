@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="internalOnly"
-    android:sharedUserId="${TERMUX_PACKAGE_NAME}"
+    android:sharedUserId="dev.waadarsh.pocketfin"
     android:sharedUserLabel="@string/shared_user_label">
 
     <uses-feature
@@ -108,7 +108,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${TERMUX_PACKAGE_NAME}.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

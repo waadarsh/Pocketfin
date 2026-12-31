@@ -399,8 +399,8 @@ public class BackupRestoreSecurityTest {
      */
     @Test
     public void test10_ManifestDynamicVersionCorrectness() throws Exception {
-        String currentVersion = com.termux.BuildConfig.VERSION_NAME;
-        long currentVersionCode = com.termux.BuildConfig.VERSION_CODE;
+        String currentVersion = BuildConfig.VERSION_NAME;
+        long currentVersionCode = BuildConfig.VERSION_CODE;
 
         Assert.assertEquals("Version name must be 1.13.0", "1.13.0", currentVersion);
         Assert.assertEquals("Version code must be 1130099", 1130099L, currentVersionCode);

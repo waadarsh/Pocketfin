@@ -13,7 +13,6 @@ import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 
-import com.termux.R;
 
 /** Watches the server, the storage and the power while the server service runs, and posts alerts. */
 final class HealthAlerts {

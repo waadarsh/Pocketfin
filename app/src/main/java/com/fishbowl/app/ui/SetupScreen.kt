@@ -39,7 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import com.termux.R
+import com.fishbowl.app.R
 import io.github.waadarsh.expressivecharts.Step
 import io.github.waadarsh.expressivecharts.Stepper
 import io.github.waadarsh.expressivecharts.StepperOrientation

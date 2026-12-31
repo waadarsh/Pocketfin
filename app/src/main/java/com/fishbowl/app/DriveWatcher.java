@@ -12,7 +12,6 @@ import android.content.SharedPreferences;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
-import com.termux.R;
 
 import java.util.HashSet;
 import java.util.Set;

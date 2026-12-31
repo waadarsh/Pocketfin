@@ -6,7 +6,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.termux.R
+import com.fishbowl.app.R
 
 /**
  * True black instead of navy wherever Pocketfin is dark, for OLED screens. The app's own screens

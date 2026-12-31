@@ -72,7 +72,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
-import com.termux.R
+import com.fishbowl.app.R
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.HorizontalBarChart
 import io.github.waadarsh.expressivecharts.Stat

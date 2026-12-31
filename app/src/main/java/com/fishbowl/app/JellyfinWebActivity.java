@@ -29,8 +29,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.termux.BuildConfig;
-import com.termux.R;
 
 import java.net.InetAddress;
 

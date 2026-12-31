@@ -14,7 +14,6 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
-import com.termux.R;
 
 import java.io.File;
 import java.io.IOException;

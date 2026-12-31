@@ -19,7 +19,7 @@ def isReleaseValidation = project.hasProperty("validateReleaseCompilation") ||
         (System.getenv("GITHUB_WORKFLOW") == "Build Bot")
 
 android {
-    namespace "com.termux"
+    namespace "com.fishbowl.app"
 
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = System.getenv("JITPACK_NDK_VERSION") ?: project.properties.ndkVersion

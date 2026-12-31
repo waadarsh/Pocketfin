@@ -111,7 +111,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-import com.termux.R;
 
 
 import android.util.Log;
@@ -1045,7 +1044,7 @@ public final class FishbowlActivity extends AppCompatActivity
     // -- Tab 0: Home (Dashboard & Server Controls) ------------------------------
 
     private View buildHomeTab() {
-        homeUi.setVersion("v" + com.termux.BuildConfig.VERSION_NAME);
+        homeUi.setVersion("v" + BuildConfig.VERSION_NAME);
         renderClientStreamingEndpoints(cachedRawLanIp, cachedRawTailscaleIp);
         return HomeViews.home(this, homeUi, this);
     }
@@ -1933,8 +1932,8 @@ public final class FishbowlActivity extends AppCompatActivity
     private void exportSanitizedDiagnostics() {
         StringBuilder sb = new StringBuilder();
         sb.append("=== Pocketfin System Diagnostics ===\n");
-        sb.append("App Version: ").append(com.termux.BuildConfig.VERSION_NAME)
-                .append(" (").append(com.termux.BuildConfig.VERSION_CODE).append(")\n");
+        sb.append("App Version: ").append(BuildConfig.VERSION_NAME)
+                .append(" (").append(BuildConfig.VERSION_CODE).append(")\n");
         sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("Architecture: ").append(Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown").append("\n");
@@ -2098,7 +2097,7 @@ public final class FishbowlActivity extends AppCompatActivity
                 com.fishbowl.app.importer.DownloadDetectionManager.getInstance(this);
         settingsUi.setDetectDownloads(dm.isDetectionEnabled());
         settingsUi.setKeepScreenOn(dm.isKeepScreenOnEnabled());
-        settingsUi.setAppVersion(com.termux.BuildConfig.VERSION_NAME);
+        settingsUi.setAppVersion(BuildConfig.VERSION_NAME);
         settingsUi.setPackageName(getPackageName());
         settingsUi.setBackupFolder(BackupRestoreManager.folderName(this));
 
@@ -3537,7 +3536,7 @@ public final class FishbowlActivity extends AppCompatActivity
     private void copyDiagnosticsToClipboard() {
         StringBuilder diag = new StringBuilder();
         diag.append("Pocketfin Jellyfin Diagnostic Report\n");
-        diag.append("App Version: ").append(com.termux.BuildConfig.VERSION_NAME).append(" (Build ").append(com.termux.BuildConfig.VERSION_CODE).append(")\n");
+        diag.append("App Version: ").append(BuildConfig.VERSION_NAME).append(" (Build ").append(BuildConfig.VERSION_CODE).append(")\n");
         RuntimeVersions.Versions installed = RuntimeVersions.getCurrent();
         diag.append("Jellyfin Core: ").append(installed.getJellyfin()).append(" ARM64\n");
         diag.append(".NET: ").append(installed.getDotnet()).append(", FFmpeg: ").append(installed.getFfmpeg()).append("\n");
