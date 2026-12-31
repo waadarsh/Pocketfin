@@ -56,6 +56,9 @@ public class JellyfinServerService extends Service implements JellyfinController
     private android.net.wifi.WifiManager.MulticastLock multicastLock;
     private final android.os.Handler lockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long HEALTH_CHECK_MS = 60_000L;
+    /** Given again at every health check; this long only matters if the checks stop. */
+    private static final long WAKE_LOCK_MS = 10 * HEALTH_CHECK_MS;
+    private boolean locksWanted;
     private HealthAlerts healthAlerts;
     private PowerRules powerRules;
     private DriveWatcher driveWatcher;
@@ -64,6 +67,7 @@ public class JellyfinServerService extends Service implements JellyfinController
         public void run() {
             healthAlerts.check(controller.getState());
             com.fishbowl.app.widget.FishbowlWidgetProvider.refresh(JellyfinServerService.this);
+            renewWakeLock();
             lockHandler.postDelayed(this, HEALTH_CHECK_MS);
         }
     };
@@ -395,12 +399,21 @@ public class JellyfinServerService extends Service implements JellyfinController
                 wakeLock.setReferenceCounted(false);
             }
         }
+        locksWanted = true;
         if (wakeLock != null && !wakeLock.isHeld()) {
-            wakeLock.acquire(24 * 60 * 60 * 1000L); // 24 hours
+            wakeLock.acquire(WAKE_LOCK_MS);
             Log.i(TAG, "CPU WakeLock acquired for Fishbowl media stack & background supervision");
         }
 
         acquireMulticastLock();
+    }
+
+    /**
+     * A server can run for days with nothing else calling {@link #acquireLocks}. The lock does not
+     * count references, so taking it again only moves its end further off.
+     */
+    private synchronized void renewWakeLock() {
+        if (locksWanted && wakeLock != null) wakeLock.acquire(WAKE_LOCK_MS);
     }
 
     /** Held with the server, so that it keeps hearing players that look for it on the network. */
@@ -422,6 +435,7 @@ public class JellyfinServerService extends Service implements JellyfinController
     }
 
     private synchronized void releaseLocks() {
+        locksWanted = false;
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
             Log.i(TAG, "CPU WakeLock released");
