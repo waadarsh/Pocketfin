@@ -283,9 +283,10 @@ public class JellyfinServerService extends Service implements JellyfinController
 
             boolean isInitializing = (jfState == JellyfinController.State.INITIALIZING);
             boolean isStarting = (jfState == JellyfinController.State.STARTING || isInitializing
-                    || (controller != null && controller.isRestarting()));
+                    || (controller != null && (controller.isRestarting() || controller.isRecovering())));
             boolean anyRunning = jfRunning || !activeCompanions.isEmpty();
-            boolean isFailed = (jfState == JellyfinController.State.FAILED || jfState == JellyfinController.State.CRASHED || jfState == JellyfinController.State.CRASH_LOOP);
+            // A failure with a restart on its way shows as starting, and so keeps the locks
+            boolean isFailed = !isStarting && (jfState == JellyfinController.State.FAILED || jfState == JellyfinController.State.CRASHED || jfState == JellyfinController.State.CRASH_LOOP);
 
             if (anyRunning) {
                 if (serviceStartTimeMs == 0) {

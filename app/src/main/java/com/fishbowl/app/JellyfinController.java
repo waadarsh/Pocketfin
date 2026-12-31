@@ -100,6 +100,7 @@ public class JellyfinController {
     /** Single-threaded command executor — serializes start/stop/restart. */
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicInteger restarts = new AtomicInteger();
+    private final PendingRestart pendingRestart = new PendingRestart(executor, this::notifyListeners);
 
     /** Per-launch workers for output reader + exit monitor. */
     private ExecutorService processWorkers;
@@ -731,8 +732,14 @@ public class JellyfinController {
         return restarts.get() > 0;
     }
 
+    /** True while an automatic restart is on its way, through the pause before it. */
+    public boolean isRecovering() {
+        return pendingRestart.isPending();
+    }
+
     /** §1: Stop is idempotent. */
     public void stop() {
+        pendingRestart.cancel(); // at once, so nothing waits on a restart that will not come
         executor.execute(() -> {
             synchronized (JellyfinController.this) {
                 stopRequested = true;
@@ -1124,11 +1131,10 @@ public class JellyfinController {
                             recordKillEvent(ctx, "Process Crash", exitCode, uptime);
                         }
                     }
-                }
-
-                // Crash recovery outside the lock
-                if (!stopRequested) {
-                    handleCrashRecovery(ctx);
+                    // Under the same lock, so no one sees the failure without the restart coming
+                    if (!stopRequested) {
+                        handleCrashRecovery(ctx);
+                    }
                 }
 
             } catch (InterruptedException e) {
@@ -1236,6 +1242,7 @@ public class JellyfinController {
 
     private void stopAndWait() {
         Process process;
+        pendingRestart.cancel();
         synchronized (this) {
             stopRequested = true;
             stopStartTimeMs = System.currentTimeMillis();
@@ -1295,13 +1302,26 @@ public class JellyfinController {
 
     // ── Crash recovery ─────────────────────────────────────────────────────────
 
+    /** Only hands the work over: callers hold the lock, and the health check is shutting down. */
     private void handleCrashRecovery(Context ctx) {
+        pendingRestart.schedule(() -> prepareRestart(ctx), () -> {
+            synchronized (this) {
+                // The owner may have stopped or started the server during the pause
+                if (stopRequested
+                        || (currentState != State.CRASHED && currentState != State.FAILED)) return;
+            }
+            launchServer(ctx);
+        });
+    }
+
+    /** How long to wait before starting the server again, or below zero not to. */
+    private long prepareRestart(Context ctx) {
         if (getAvailableInternalStorageMb() < 50 || (lastError != null && lastError.contains("STORAGE IS FULL"))) {
             synchronized (this) {
                 appendLogLocked("Halting auto-restart loop: Storage is full (" + getAvailableInternalStorageMb() + " MB free). Please clear cache or free device space.");
                 setStateLocked(State.FAILED);
             }
-            return;
+            return -1;
         }
 
         // Automatic SQLite database health check & healing during crash recovery
@@ -1331,7 +1351,7 @@ public class JellyfinController {
                 appendLogLocked("ERROR: " + lastError);
                 setStateLocked(State.CRASH_LOOP);
             }
-            return;
+            return -1;
         }
 
         synchronized (this) {
@@ -1339,17 +1359,7 @@ public class JellyfinController {
         }
 
         // Exponential back-off: 3s, 6s, 9s
-        try { Thread.sleep(3000L * attempt); } catch (InterruptedException e) {
-            Thread.currentThread().interrupt(); return;
-        }
-
-        synchronized (this) {
-            // The owner may have stopped or restarted the server during the pause
-            if (stopRequested
-                    || (currentState != State.CRASHED && currentState != State.FAILED)) return;
-        }
-
-        launchServer(ctx);
+        return 3000L * attempt;
     }
 
     // ── Port conflict detection ────────────────────────────────────────────────
