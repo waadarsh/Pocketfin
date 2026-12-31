@@ -470,7 +470,6 @@ public final class FishbowlActivity extends AppCompatActivity
         setContentView(buildMainPixelShell());
         setupSystemBarsAndInsets();
         getOnBackPressedDispatcher().addCallback(this, backCallback);
-        setupNetworkMonitor();
         registerUsbReceiver();
 
         if (savedInstanceState != null) {
@@ -526,6 +525,8 @@ public final class FishbowlActivity extends AppCompatActivity
         controller.addListener(this);
         controller.reconcileStateAsync();
         controller.addLogListener(this);
+        // Only while on screen: networks report changes every few seconds, and each one queues work
+        setupNetworkMonitor();
         UpdateManager.getInstance(this).addListener(updateListener);
         UpdateManager.getInstance(this).checkForUpdates(this, false);
         refreshLanAddress();
@@ -575,6 +576,8 @@ public final class FishbowlActivity extends AppCompatActivity
     protected void onStop() {
         vitalsResumed = false;
         updateVitals();
+        teardownNetworkMonitor();
+        mainHandler.removeCallbacks(accountRetry);
         controller.removeListener(this);
         controller.removeLogListener(this);
         UpdateManager.getInstance(this).removeListener(updateListener);
@@ -589,7 +592,6 @@ public final class FishbowlActivity extends AppCompatActivity
     @Override
     protected void onDestroy() {
         unregisterUsbReceiver();
-        teardownNetworkMonitor();
         controller.removeLogListener(this);
         logUpdateHandler.removeCallbacksAndMessages(null);
         downloadAutoRefreshHandler.removeCallbacksAndMessages(null);
@@ -1234,7 +1236,14 @@ public final class FishbowlActivity extends AppCompatActivity
         resetBannerCountdownRunnable.run();
     }
 
+    /** The server locks its database while writing, so a read can come back empty: try a few times. */
+    private static final int ACCOUNT_RETRIES = 3;
+    private int accountRetriesLeft;
+    private final Runnable accountRetry = this::updateHomeLinkedAccountStatus;
+
     private void refreshHomeAccountsUI() {
+        mainHandler.removeCallbacks(accountRetry);
+        accountRetriesLeft = ACCOUNT_RETRIES;
         updateHomeLinkedAccountStatus();
     }
 
@@ -1245,6 +1254,11 @@ public final class FishbowlActivity extends AppCompatActivity
             runOnUiThread(() -> {
                 if (users == null || users.isEmpty()) {
                     homeUi.setAccount(new Endpoint("Account", "No account configured", null));
+                    if (accountRetriesLeft > 0 && vitalsResumed) {
+                        accountRetriesLeft--;
+                        mainHandler.removeCallbacks(accountRetry);
+                        mainHandler.postDelayed(accountRetry, 5000);
+                    }
                     return;
                 }
                 StringBuilder shown = new StringBuilder();
@@ -1387,7 +1401,6 @@ public final class FishbowlActivity extends AppCompatActivity
             endpoints.add(new Endpoint("Tailscale", rawTailscale + ":8096", "http://" + rawTailscale + ":8096"));
         }
         homeUi.setEndpoints(endpoints);
-        updateHomeLinkedAccountStatus();
     }
 
 
@@ -3965,6 +3978,7 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     private void setupNetworkMonitor() {
+        if (networkCallback != null || connectivityReceiver != null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             if (cm != null) {
