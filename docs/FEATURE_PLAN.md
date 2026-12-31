@@ -158,6 +158,13 @@ Item numbers refer to the Fishbowl comparison report, section 7. Ask before star
   overwriting a good backup (item 12, verify first).
 - **1.14.0:** remove Termux. Move pathfix into the app first; keep paths, applicationId and sharedUserId.
 
+### Added 2027-01-01, after the releases above
+
+- **OLED mode:** a true black theme for the whole app.
+- **Native server screens:** what Jellyfin's web dashboard offers for running the server, rebuilt as Material 3 Expressive
+  screens on Jellyfin's APIs, reusing what Pocketfin already has. Order: server management, then the APIs, then the screens.
+- **After that:** try running Jellyfin without its web client (headless).
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
