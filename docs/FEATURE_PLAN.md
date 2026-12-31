@@ -142,6 +142,9 @@ two last picker fixes have not been checked on a phone, and Stop has not been tr
 Video chip card on Home; layouts for landscape and tablets; the home screen widget refreshed off the screen's
 thread, which ended the tab lag; CPU and memory trends as areas. HDR conversion has only been run on the S23.
 
+1.12.1 (released): H.264 headers repeated on every keyframe in MPEG-TS segments, so a seek into a
+conversion no longer hangs the Jellyfin app. HEVC output from the chip is still open.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
