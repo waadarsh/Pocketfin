@@ -148,6 +148,9 @@ private fun amount(value: Float, unit: String): String =
     String.format(Locale.US, if (value == value.roundToInt().toFloat()) "%.0f %s" else "%.1f %s", value, unit)
 
 /** What the server has been receiving and sending, on an axis that grows with the traffic. */
+// The chart scales to its largest reading, so a few idle bytes a second would fill it; draw those as nothing
+private const val IDLE_BYTES = 1_000f
+
 @Composable
 private fun TrafficCard(card: VitalCard, modifier: Modifier = Modifier) {
     val traffic = card.traffic ?: return
@@ -171,8 +174,8 @@ private fun TrafficCard(card: VitalCard, modifier: Modifier = Modifier) {
             }
             AreaChart(
                 series = listOf(
-                    ChartSeries("Down", traffic.down.map { it / size }),
-                    ChartSeries("Up", traffic.up.map { it / size }),
+                    ChartSeries("Down", traffic.down.map { if (it < IDLE_BYTES) 0f else it / size }),
+                    ChartSeries("Up", traffic.up.map { if (it < IDLE_BYTES) 0f else it / size }),
                 ),
                 xValues = traffic.down.indices.map { (it - traffic.down.lastIndex) * SECONDS_PER_SAMPLE },
                 xFormatter = { if (it > -1f) "now" else "${-it.roundToInt()} s ago" },
