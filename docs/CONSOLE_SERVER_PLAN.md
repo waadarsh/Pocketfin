@@ -129,3 +129,9 @@ it: that deletes the server's data.**
 
 First-time setup needs a new server (after Reset Jellyfin, which erases it): test it only on a phone
 whose server can be thrown away.
+
+## Recently added posters
+
+User's decision (2027-01-01): they do not belong on Home (removed in 1.15.1) but in the 2.0.0 admin screens. The code is
+still in the app (HomePosters, LibraryPosters, ui/PosterSection); move it into "Your server" after rebasing onto 1.15.1.
+The Jellyfin web client stays on.
