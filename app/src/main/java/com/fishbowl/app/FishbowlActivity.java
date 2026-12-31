@@ -78,6 +78,7 @@ import android.widget.Toast;
 import java.net.Inet4Address;
 import java.net.NetworkInterface;
 import java.util.Date;
+import java.util.function.Consumer;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Enumeration;
@@ -2923,13 +2924,57 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
 
+    /** Asks how to protect a backup; {@code then} gets the password, or null for none. */
+    private void askBackupPassword(Consumer<String> then) {
+        PocketfinDialog d = new PocketfinDialog(this).title("Protect this backup?");
+        d.text("A backup holds your accounts, watch history, settings and keys. Without a password, "
+                + "anyone who gets the file, and any app that can read this phone's storage, can read them.",
+                Tone.WARNING);
+        d.text("A forgotten password cannot be recovered. The automatic database copies Pocketfin keeps "
+                + "on this phone are not encrypted.");
+        FieldBlock password = d.field("Password");
+        password.setSecret(true);
+        FieldBlock again = d.field("Password again");
+        again.setSecret(true);
+        TextBlock problem = d.text("", Tone.BAD);
+        d.action("Encrypt with this password", ButtonKind.PRIMARY, () -> {
+            String entered = password.getValue();
+            if (entered.length() < 8) {
+                problem.setText("Use at least 8 characters.");
+            } else if (!entered.equals(again.getValue())) {
+                problem.setText("The two passwords differ.");
+            } else {
+                d.dismiss();
+                then.accept(entered);
+            }
+        });
+        d.button("Cancel");
+        d.button("Save without password", ButtonKind.DANGER, () -> then.accept(null));
+        d.show();
+    }
+
+    private void askRestorePassword(Consumer<String> then) {
+        PocketfinDialog d = new PocketfinDialog(this).title("Backup password");
+        d.text("This backup is encrypted.");
+        FieldBlock password = d.field("Password");
+        password.setSecret(true);
+        d.button("Cancel");
+        d.button("Restore", ButtonKind.PRIMARY, () -> then.accept(password.getValue()));
+        d.show();
+    }
+
     private void triggerExportBackup() {
+        askBackupPassword(this::exportBackup);
+    }
+
+    private void exportBackup(String password) {
         PocketfinDialog progressDialog = new PocketfinDialog(this).title("Exporting backup").cancelable(false);
         progressDialog.loading();
         TextBlock progressText = progressDialog.text("Staging preferences and service configs...");
         progressDialog.show();
 
-        BackupRestoreManager.exportBackup(this, new BackupRestoreManager.BackupCallback() {
+        BackupRestoreManager.exportBackup(this, BackupRestoreManager.LATEST_NAME, password,
+                new BackupRestoreManager.BackupCallback() {
             private File kept;
 
             @Override
@@ -3002,11 +3047,15 @@ public final class FishbowlActivity extends AppCompatActivity
 
     /** Saves a backup and then runs {@code then}; if the backup fails, asks before going on. */
     private void backUpThen(String goOn, Runnable then) {
+        askBackupPassword(password -> backUpThen(password, goOn, then));
+    }
+
+    private void backUpThen(String password, String goOn, Runnable then) {
         PocketfinDialog progress = new PocketfinDialog(this).title("Saving a backup first").cancelable(false);
         progress.loading();
         TextBlock text = progress.text("Preparing...");
         progress.show();
-        BackupRestoreManager.exportBackup(this, BackupRestoreManager.SAFETY_NAME,
+        BackupRestoreManager.exportBackup(this, BackupRestoreManager.SAFETY_NAME, password,
                 new BackupRestoreManager.BackupCallback() {
                     @Override
                     public void onProgress(String message) {
@@ -3075,7 +3124,8 @@ public final class FishbowlActivity extends AppCompatActivity
         }
         for (File bf : backups) {
             String dateStr = new SimpleDateFormat("MMM dd, yyyy \u2022 HH:mm", Locale.getDefault()).format(new Date(bf.lastModified()));
-            d.row(bf.getName(), dateStr + " \u2022 " + MediaStorageManager.formatBytes(bf.length()), "", Tone.NORMAL, () -> {
+            String locked = BackupCrypto.isEncrypted(bf) ? " \u2022 Password" : "";
+            d.row(bf.getName(), dateStr + " \u2022 " + MediaStorageManager.formatBytes(bf.length()) + locked, "", Tone.NORMAL, () -> {
                 d.dismiss();
                 confirmAndRestoreFromFile(bf);
             });
@@ -3100,67 +3150,83 @@ public final class FishbowlActivity extends AppCompatActivity
 
     private void confirmAndRestoreFromFile(File file) {
         showConfirmRestoreDialog(file.getName(), () -> {
-            PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
-            StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
-            TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
-            progressDialog.show();
+            if (BackupCrypto.isEncrypted(file)) {
+                askRestorePassword(password -> restoreFromFile(file, password));
+            } else {
+                restoreFromFile(file, null);
+            }
+        });
+    }
 
-            BackupRestoreManager.restoreBackup(this, file, new BackupRestoreManager.RestoreCallback() {
-                @Override
-                public void onStep(int step) {
-                    steps.setCurrent(step);
-                }
+    private void restoreFromFile(File file, String password) {
+        PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
+        StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
+        TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
+        progressDialog.show();
 
-                @Override
-                public void onProgress(String message) {
-                    progressText.setText(message);
-                }
+        BackupRestoreManager.restoreBackup(this, file, password, new BackupRestoreManager.RestoreCallback() {
+            @Override
+            public void onStep(int step) {
+                steps.setCurrent(step);
+            }
 
-                @Override
-                public void onSuccess(int restoredPrefsCount, int restoredConfigsCount) {
-                    progressDialog.dismiss();
-                    showRestoreSuccessModal(restoredPrefsCount, restoredConfigsCount);
-                }
+            @Override
+            public void onProgress(String message) {
+                progressText.setText(message);
+            }
 
-                @Override
-                public void onError(String error) {
-                    progressDialog.dismiss();
-                    Toast.makeText(FishbowlActivity.this, error, Toast.LENGTH_LONG).show();
-                }
-            });
+            @Override
+            public void onSuccess(int restoredPrefsCount, int restoredConfigsCount) {
+                progressDialog.dismiss();
+                showRestoreSuccessModal(restoredPrefsCount, restoredConfigsCount);
+            }
+
+            @Override
+            public void onError(String error) {
+                progressDialog.dismiss();
+                Toast.makeText(FishbowlActivity.this, error, Toast.LENGTH_LONG).show();
+            }
         });
     }
 
     private void confirmAndRestoreFromUri(Uri uri) {
         showConfirmRestoreDialog("Selected File Archive", () -> {
-            PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
-            StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
-            TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
-            progressDialog.show();
+            if (BackupRestoreManager.isEncrypted(this, uri)) {
+                askRestorePassword(password -> restoreFromUri(uri, password));
+            } else {
+                restoreFromUri(uri, null);
+            }
+        });
+    }
 
-            BackupRestoreManager.restoreBackup(this, uri, new BackupRestoreManager.RestoreCallback() {
-                @Override
-                public void onStep(int step) {
-                    steps.setCurrent(step);
-                }
+    private void restoreFromUri(Uri uri, String password) {
+        PocketfinDialog progressDialog = new PocketfinDialog(this).title("Restoring configuration").cancelable(false);
+        StepsBlock steps = progressDialog.steps(BackupRestoreManager.RESTORE_STEPS);
+        TextBlock progressText = progressDialog.text("Extracting and applying configuration files...");
+        progressDialog.show();
 
-                @Override
-                public void onProgress(String message) {
-                    progressText.setText(message);
-                }
+        BackupRestoreManager.restoreBackup(this, uri, password, new BackupRestoreManager.RestoreCallback() {
+            @Override
+            public void onStep(int step) {
+                steps.setCurrent(step);
+            }
 
-                @Override
-                public void onSuccess(int restoredPrefsCount, int restoredConfigsCount) {
-                    progressDialog.dismiss();
-                    showRestoreSuccessModal(restoredPrefsCount, restoredConfigsCount);
-                }
+            @Override
+            public void onProgress(String message) {
+                progressText.setText(message);
+            }
 
-                @Override
-                public void onError(String error) {
-                    progressDialog.dismiss();
-                    Toast.makeText(FishbowlActivity.this, error, Toast.LENGTH_LONG).show();
-                }
-            });
+            @Override
+            public void onSuccess(int restoredPrefsCount, int restoredConfigsCount) {
+                progressDialog.dismiss();
+                showRestoreSuccessModal(restoredPrefsCount, restoredConfigsCount);
+            }
+
+            @Override
+            public void onError(String error) {
+                progressDialog.dismiss();
+                Toast.makeText(FishbowlActivity.this, error, Toast.LENGTH_LONG).show();
+            }
         });
     }
 

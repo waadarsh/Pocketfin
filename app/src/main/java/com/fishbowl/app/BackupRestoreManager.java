@@ -174,11 +174,11 @@ public final class BackupRestoreManager {
      * Asynchronously creates a 1-tap export backup archive.
      */
     public static void exportBackup(Context context, BackupCallback callback) {
-        exportBackup(context, LATEST_NAME, callback);
+        exportBackup(context, LATEST_NAME, null, callback);
     }
 
     /** As {@link #exportBackup}, under a name of its own; only the usual name replaces older backups. */
-    static void exportBackup(Context context, String fileName, BackupCallback callback) {
+    static void exportBackup(Context context, String fileName, String password, BackupCallback callback) {
         EXECUTOR.execute(() -> {
             postProgress(callback, "Checking available storage...");
             long usableCache = context.getCacheDir().getUsableSpace();
@@ -284,11 +284,19 @@ public final class BackupRestoreManager {
                 // 4. Compress Staging Directory to a TEMPORARY ZIP archive first
                 postProgress(callback, "Compressing backup archive...");
                 tempZipFile = new File(destDir, "FishBowl_Backup_staging_" + System.currentTimeMillis() + ".tmp.zip");
-                zipDirectory(stagingDir, tempZipFile);
+                if (password == null) {
+                    zipDirectory(stagingDir, tempZipFile);
+                } else {
+                    // Encrypted as it is written, so shared storage never holds the plain archive
+                    File database = new File(stagingJfData, "jellyfin.db");
+                    zipEncrypted(stagingDir, tempZipFile, password,
+                            BackupGuard.usersOf(database, new File(database.getPath() + "-wal"),
+                                    context.getCacheDir()));
+                }
 
                 // 5. Verify the generated ZIP archive and manifest BEFORE replacing existing backup
                 postProgress(callback, "Verifying backup archive integrity...");
-                verifyGeneratedBackupZip(tempZipFile);
+                verifyGeneratedBackup(tempZipFile, password);
 
                 // 6. Atomically promote the verified temporary backup to final location
                 File finalZipFile = new File(destDir, fileName);
@@ -365,7 +373,14 @@ public final class BackupRestoreManager {
     static File keepOtherLibraryAside(File existing, File incomingDb, File workDir) throws java.io.IOException {
         if (!existing.isFile()) return null;
         Set<String> incoming = BackupGuard.usersOf(incomingDb, new File(incomingDb.getPath() + "-wal"), workDir);
-        Set<String> old = BackupGuard.usersInZip(existing, workDir);
+        Set<String> old;
+        if (BackupCrypto.isEncrypted(existing)) {
+            // Only hashes of the ids can be read without the password
+            old = BackupCrypto.readHeader(existing).accounts;
+            incoming = BackupCrypto.fingerprint(incoming);
+        } else {
+            old = BackupGuard.usersInZip(existing, workDir);
+        }
         if (BackupGuard.choose(old, incoming, false) == BackupGuard.Choice.REPLACE) return null;
         File kept = new File(existing.getParentFile(), "FishBowl_Kept_" + System.currentTimeMillis() + ".zip");
         // Throws rather than returning false, so a backup that cannot be moved is not written over
@@ -381,8 +396,36 @@ public final class BackupRestoreManager {
         if (zipFile == null || !zipFile.exists() || zipFile.length() < 100) {
             throw new java.io.IOException("Backup zip file is missing or empty.");
         }
+        try (InputStream in = new BufferedInputStream(new FileInputStream(zipFile))) {
+            verifyArchive(in);
+        }
+    }
+
+    /** As {@link #verifyGeneratedBackupZip}, for a backup that may be encrypted. */
+    static void verifyGeneratedBackup(File file, String password) throws Exception {
+        if (password == null) {
+            verifyGeneratedBackupZip(file);
+            return;
+        }
+        try (InputStream in = BackupCrypto.decrypt(
+                new BufferedInputStream(new FileInputStream(file)), password)) {
+            verifyArchive(keepOpen(in));
+            drain(in);
+        }
+    }
+
+    static void zipEncrypted(File sourceDir, File target, String password, Set<String> accounts)
+            throws Exception {
+        try (OutputStream out = BackupCrypto.encrypt(
+                new BufferedOutputStream(new FileOutputStream(target)), password,
+                System.currentTimeMillis(), accounts)) {
+            zipTo(sourceDir, out);
+        }
+    }
+
+    private static void verifyArchive(InputStream in) throws Exception {
         boolean hasMeta = false;
-        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
+        try (ZipInputStream zis = new ZipInputStream(in)) {
             ZipEntry entry;
             byte[] buf = new byte[8192];
             while ((entry = zis.getNextEntry()) != null) {
@@ -607,9 +650,14 @@ public final class BackupRestoreManager {
      * Asynchronously restores configuration from a backup File.
      */
     public static void restoreBackup(Context context, File backupFile, RestoreCallback callback) {
+        restoreBackup(context, backupFile, null, callback);
+    }
+
+    /** @param password for an encrypted backup, else ignored */
+    static void restoreBackup(Context context, File backupFile, String password, RestoreCallback callback) {
         try {
             FileInputStream fis = new FileInputStream(backupFile);
-            restoreFromInputStream(context, fis, callback);
+            restoreFromInputStream(context, fis, password, callback);
         } catch (Throwable t) {
             callback.onError("Cannot open backup file: " + t.getMessage());
         }
@@ -619,19 +667,65 @@ public final class BackupRestoreManager {
      * Asynchronously restores configuration from an InputStream (e.g. Content URI from SAF).
      */
     public static void restoreBackup(Context context, Uri backupUri, RestoreCallback callback) {
+        restoreBackup(context, backupUri, null, callback);
+    }
+
+    static boolean isEncrypted(Context context, Uri backupUri) {
+        try (InputStream is = context.getContentResolver().openInputStream(backupUri)) {
+            return is != null && BackupCrypto.isEncrypted(new BufferedInputStream(is));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** @param password for an encrypted backup, else ignored */
+    static void restoreBackup(Context context, Uri backupUri, String password, RestoreCallback callback) {
         try {
             InputStream is = context.getContentResolver().openInputStream(backupUri);
             if (is == null) {
                 callback.onError("Failed to read selected backup stream.");
                 return;
             }
-            restoreFromInputStream(context, is, callback);
+            restoreFromInputStream(context, is, password, callback);
         } catch (Throwable t) {
             callback.onError("Failed to open backup URI: " + t.getMessage());
         }
     }
 
-    private static void restoreFromInputStream(Context context, InputStream is, RestoreCallback callback) {
+    /**
+     * Unpacks a backup, decrypting it if need be. An encrypted one is read to its end, so that any
+     * damage is found here, before anything is changed.
+     */
+    static void unpack(InputStream is, String password, File targetDir) throws Exception {
+        InputStream in = new BufferedInputStream(is);
+        if (!BackupCrypto.isEncrypted(in)) {
+            unzip(in, targetDir);
+            return;
+        }
+        if (password == null) throw new java.io.IOException("This backup needs its password.");
+        InputStream plain = BackupCrypto.decrypt(in, password);
+        try {
+            unzip(keepOpen(plain), targetDir);
+        } catch (java.util.zip.ZipException e) {
+            throw new java.io.IOException(BackupCrypto.FAILED, e);
+        }
+        drain(plain);
+    }
+
+    private static InputStream keepOpen(InputStream in) {
+        return new java.io.FilterInputStream(in) {
+            @Override
+            public void close() {}
+        };
+    }
+
+    private static void drain(InputStream in) throws java.io.IOException {
+        byte[] buffer = new byte[8192];
+        while (in.read(buffer) >= 0) {}
+    }
+
+    private static void restoreFromInputStream(Context context, InputStream is, String password,
+                                               RestoreCallback callback) {
         EXECUTOR.execute(() -> {
             postProgress(callback, "Checking usable storage...");
             long usableCache = context.getCacheDir().getUsableSpace();
@@ -650,7 +744,7 @@ public final class BackupRestoreManager {
 
             try {
                 // 1. Unzip to Staging
-                unzip(is, stagingDir);
+                unpack(is, password, stagingDir);
 
                 // 2. Validate Metadata & Integrity BEFORE modifying any live files
                 postProgress(callback, "Verifying backup archive cryptographic manifest...");
@@ -969,7 +1063,13 @@ public final class BackupRestoreManager {
     }
 
     public static void zipDirectory(File sourceDir, File zipFile) throws Exception {
-        try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
+        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(zipFile))) {
+            zipTo(sourceDir, out);
+        }
+    }
+
+    private static void zipTo(File sourceDir, OutputStream out) throws Exception {
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
             zipSubDir("", sourceDir, zos);
         }
     }
@@ -1272,7 +1372,10 @@ public final class BackupRestoreManager {
         for (File dir : backupDirs) {
             File[] zips = dir.listFiles((d, name) -> isRecoveryArchive(name));
             if (zips == null) continue;
-            for (File zip : zips) sources.add(new Source(zip, savedAt(zip)));
+            for (File zip : zips) {
+                // There is nobody to ask for a password here; the automatic copies still serve
+                if (!BackupCrypto.isEncrypted(zip)) sources.add(new Source(zip, savedAt(zip)));
+            }
         }
         for (File copy : automatic) {
             if (copy.isFile()) sources.add(new Source(copy, copy.lastModified()));
