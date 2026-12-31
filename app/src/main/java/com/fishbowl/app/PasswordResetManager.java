@@ -421,7 +421,7 @@ public final class PasswordResetManager {
         } catch (Throwable ignored) {}
     }
 
-    private void postSystemNotification(String pin, String userName) {
+    void postSystemNotification(String pin, String userName) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.POST_NOTIFICATIONS)
@@ -475,7 +475,8 @@ public final class PasswordResetManager {
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(detailedText))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    // The PIN opens the account, so nothing of this shows on a locked screen
+                    .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                     .setAutoCancel(true)
                     .setTimeoutAfter(EXPIRATION_DURATION_MS)
                     .setContentIntent(activityPendingIntent)
