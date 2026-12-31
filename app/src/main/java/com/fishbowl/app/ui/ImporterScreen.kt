@@ -76,6 +76,7 @@ private fun SourcePage(ui: ImporterUi, actions: ImporterActions) {
         Button(actions::scanDownloads, Modifier.fillMaxWidth()) { Text("Look in Downloads") }
         FilledTonalButton(actions::chooseFolder, Modifier.fillMaxWidth()) { Text("Choose a folder") }
         OutlinedButton(actions::chooseFiles, Modifier.fillMaxWidth()) { Text("Choose files") }
+        TextButton(actions::repairMkv, Modifier.fillMaxWidth()) { Text("Repair MKV seeking") }
     }
     TextButton({ options = !options }) { Text(if (options) "Hide options" else "Options") }
     AnimatedVisibility(options) {

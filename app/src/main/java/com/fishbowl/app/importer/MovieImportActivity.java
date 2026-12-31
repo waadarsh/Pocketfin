@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.fishbowl.app.ImportService;
 import com.fishbowl.app.MediaStorageManager;
 import com.fishbowl.app.StorageDriveHelper;
+import com.fishbowl.app.repair.MkvRepairActivity;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.ImportEntry;
 import com.fishbowl.app.ui.ImportPage;
@@ -236,6 +237,11 @@ public final class MovieImportActivity extends AppCompatActivity implements Impo
     @Override
     public void chooseFiles() {
         filesPicker.launch(new String[]{"video/*", "application/x-matroska", "application/octet-stream"});
+    }
+
+    @Override
+    public void repairMkv() {
+        startActivity(new Intent(this, MkvRepairActivity.class));
     }
 
     private void scanChosenFolder(Uri tree) {
