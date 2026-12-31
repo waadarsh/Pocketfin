@@ -117,13 +117,13 @@ it: that deletes the server's data.**
    works as before.
 8. Server page and Users, Permissions: change the server name and one permission, then change them back.
 
-First-time setup needs a new server (after Reset Jellyfin, which erases it): test it only on a phone
-whose server can be thrown away.
-
 9. Dashboard: "Recently added" shows posters and a tap opens the item. With the web client off they
    show but do not open. Home has none.
-10. With the web client off and Pocketfin not signed in (a fresh install only), the sign-in screen
-    offers "Turn the web client back on".
+10. With the web client off, stop the server and open Your server: "Turn the web client back on" is
+    offered. Tap it, start the server, and check that `/web/` answers 200.
+
+First-time setup needs a new server (after Reset Jellyfin, which erases it): test it only on a phone
+whose server can be thrown away.
 
 ## Recently added posters
 
