@@ -185,6 +185,9 @@ in MKV repair, and devices other than the S23.
 1.15.1: recently added posters removed from Home. They belong in the admin screens planned for 2.0.0; the code
 (HomePosters, LibraryPosters, ui/PosterSection) is kept for that.
 
+1.16.0: jellyfin-ffmpeg 8.1.4-1 (runtime-12.4.0-2). The installed marker is now named after the runtime, so an update
+that changes the runtime unpacks it on the next start.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
