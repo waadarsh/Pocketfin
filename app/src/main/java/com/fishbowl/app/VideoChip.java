@@ -8,6 +8,8 @@ import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Transcoding on the phone's video chip. The bundled jellyfin-ffmpeg is built with MediaCodec
@@ -56,7 +58,7 @@ public final class VideoChip {
         if (context == null) return;
         Linker linker = (target, link) -> Os.symlink(target, link.getAbsolutePath());
         deploy(TermuxConstants.TERMUX_PREFIX_DIR, new File("/system/lib64"), linker);
-        linkGpuDriver(TermuxConstants.TERMUX_PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"), linker);
+        copyGpuDriver(TermuxConstants.TERMUX_PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"));
     }
 
     /** Cheap when already done. */
@@ -75,22 +77,24 @@ public final class VideoChip {
      * libraries of the same names that are found first, so the launcher lists these links ahead.
      */
     /**
-     * Points the launcher at the phone's OpenCL driver, so video can be resized on the graphics
-     * chip. The bundle's own libOpenCL finds no driver on Android. The links sit apart from the
-     * others: the launcher adds them only for a resize it has tried first.
+     * Copies the phone's OpenCL driver for the launcher, so video can be resized on the graphics
+     * chip. The bundle's own libOpenCL finds no driver, and Android will not let a program in the
+     * app's storage load the vendor's file where it is. A copy in the app's storage is allowed.
+     * It sits apart from the other libraries: the launcher adds it only for a resize it has tried.
      */
-    static void linkGpuDriver(File prefixDir, File driver, Linker linker) {
+    static void copyGpuDriver(File prefixDir, File driver) {
         File root = new File(prefixDir, "opt/jellyfin");
         if (!new File(root, "lib").isDirectory() || !driver.exists()) return;
-        File linkDir = new File(root, "gpulib");
+        File dir = new File(root, "gpulib");
         try {
-            if (!linkDir.isDirectory() && !linkDir.mkdirs()) throw new IOException("Could not create " + linkDir);
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Could not create " + dir);
             for (String name : new String[]{"libOpenCL.so", "libOpenCL.so.1"}) {
-                File link = new File(linkDir, name);
-                link.delete();
-                linker.link(driver.getAbsolutePath(), link);
+                // Written beside it and renamed, so a running FFmpeg never sees half a library
+                File part = new File(dir, name + ".part");
+                Files.copy(driver.toPath(), part.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(part.toPath(), new File(dir, name).toPath(), StandardCopyOption.ATOMIC_MOVE);
             }
-        } catch (Exception e) {
+        } catch (IOException | RuntimeException e) {
             Log.w(TAG, "Resizing on the graphics chip not set up: " + e.getMessage());
         }
     }

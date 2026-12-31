@@ -54,4 +54,19 @@ public class VideoChipTest {
         assertTrue(links.isEmpty());
         assertTrue(!new File(prefix, "opt/jellyfin/syslib").exists());
     }
+
+    @Test
+    public void copiesTheGraphicsDriverAsAFileOfItsOwn() throws Exception {
+        java.io.File prefix = java.nio.file.Files.createTempDirectory("prefix").toFile();
+        assertTrue(new java.io.File(prefix, "opt/jellyfin/lib").mkdirs());
+        java.io.File driver = new java.io.File(prefix, "vendor.so");
+        java.nio.file.Files.write(driver.toPath(), new byte[]{1, 2, 3});
+        VideoChip.copyGpuDriver(prefix, driver);
+        VideoChip.copyGpuDriver(prefix, driver);
+        for (String name : new String[]{"libOpenCL.so", "libOpenCL.so.1"}) {
+            java.io.File copy = new java.io.File(prefix, "opt/jellyfin/gpulib/" + name);
+            assertTrue(copy.isFile() && copy.length() == 3
+                    && !java.nio.file.Files.isSymbolicLink(copy.toPath()));
+        }
+    }
 }
