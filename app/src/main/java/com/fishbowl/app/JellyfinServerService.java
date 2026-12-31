@@ -59,6 +59,16 @@ public class JellyfinServerService extends Service implements JellyfinController
     /** Given again at every health check; this long only matters if the checks stop. */
     private static final long WAKE_LOCK_MS = 10 * HEALTH_CHECK_MS;
     private boolean locksWanted;
+    private static final long PLAYBACK_CHECK_MS = 10_000L;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+    private final PlaybackActivity playback = new PlaybackActivity();
+    private final Runnable playbackCheck = new Runnable() {
+        @Override
+        public void run() {
+            checkPlayback();
+            lockHandler.postDelayed(this, PLAYBACK_CHECK_MS);
+        }
+    };
     private HealthAlerts healthAlerts;
     private PowerRules powerRules;
     private DriveWatcher driveWatcher;
@@ -105,6 +115,7 @@ public class JellyfinServerService extends Service implements JellyfinController
         controller.addListener(this);
         healthAlerts = new HealthAlerts(this);
         lockHandler.post(healthCheck);
+        lockHandler.post(playbackCheck);
         powerRules = new PowerRules(this,
                 () -> controller.getState() == JellyfinController.State.RUNNING);
         powerRules.start();
@@ -216,6 +227,7 @@ public class JellyfinServerService extends Service implements JellyfinController
         if (driveWatcher != null) driveWatcher.stop();
         controller.removeListener(this);
         lockHandler.removeCallbacks(healthCheck);
+        lockHandler.removeCallbacks(playbackCheck);
         powerRules.stop();
         JellyfinController.State last = controller.getState();
         if (last != JellyfinController.State.CRASHED && last != JellyfinController.State.CRASH_LOOP
@@ -434,8 +446,57 @@ public class JellyfinServerService extends Service implements JellyfinController
         }
     }
 
+    /** The Wi-Fi lock is held only while something plays: it costs battery. */
+    private synchronized void checkPlayback() {
+        if (!locksWanted || controller.getState() != JellyfinController.State.RUNNING) {
+            playback.reset();
+            releaseWifiLock();
+            return;
+        }
+        boolean playing = playback.update(VitalsReader.transcodeRunning(),
+                android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid()),
+                android.os.SystemClock.elapsedRealtime());
+        if (playing) acquireWifiLock();
+        else releaseWifiLock();
+    }
+
+    /**
+     * From Android 14 the system turns this mode into the low latency one, which only works with
+     * the screen on and the app in front.
+     */
+    @SuppressWarnings("deprecation")
+    private void acquireWifiLock() {
+        try {
+            if (wifiLock == null) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wm == null) return;
+                wifiLock = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Pocketfin:Playback");
+                wifiLock.setReferenceCounted(false);
+            }
+            if (!wifiLock.isHeld()) {
+                wifiLock.acquire();
+                Log.i(TAG, "Wi-Fi lock acquired: something is playing");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to acquire Wi-Fi lock: " + e.getMessage());
+        }
+    }
+
+    private void releaseWifiLock() {
+        if (wifiLock != null && wifiLock.isHeld()) {
+            try {
+                wifiLock.release();
+                Log.i(TAG, "Wi-Fi lock released");
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to release Wi-Fi lock: " + e.getMessage());
+            }
+        }
+    }
+
     private synchronized void releaseLocks() {
         locksWanted = false;
+        playback.reset();
+        releaseWifiLock();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
             Log.i(TAG, "CPU WakeLock released");
