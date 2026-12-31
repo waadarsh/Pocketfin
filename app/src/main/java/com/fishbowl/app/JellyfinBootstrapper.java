@@ -234,7 +234,7 @@ public class JellyfinBootstrapper {
                 }
             }
 
-            // Ensure Jellyfin network configuration explicitly enables binding across all interfaces (0.0.0.0)
+            // First-run network settings, and the few the app itself depends on
             ensureJellyfinNetworkXml();
             ensureStorageSymlinks();
             ensureNativeLibrarySymlinks();
@@ -283,26 +283,17 @@ public class JellyfinBootstrapper {
             if (!configDir.exists()) configDir.mkdirs();
 
             File networkXml = new File(configDir, "network.xml");
-            String xmlContent = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-                    + "<NetworkConfiguration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n"
-                    + "  <RequireHttps>false</RequireHttps>\n"
-                    + "  <InternalHttpPort>8096</InternalHttpPort>\n"
-                    + "  <InternalHttpsPort>8920</InternalHttpsPort>\n"
-                    + "  <PublicHttpPort>8096</PublicHttpPort>\n"
-                    + "  <PublicHttpsPort>8920</PublicHttpsPort>\n"
-                    + "  <AutoRunWebApp>false</AutoRunWebApp>\n"
-                    + "  <EnableRemoteAccess>true</EnableRemoteAccess>\n"
-                    + "  <LocalNetworkAddresses />\n"
-                    + "  <LocalNetworkSubnets />\n"
-                    + "  <KnownProxies />\n"
-                    + "  <IgnoreVirtualInterfaces>false</IgnoreVirtualInterfaces>\n"
-                    + "  <VirtualInterfaceNames />\n"
-                    + "  <EnablePublishedServerUriByRequest>true</EnablePublishedServerUriByRequest>\n"
-                    + "</NetworkConfiguration>";
-            try (FileOutputStream out = new FileOutputStream(networkXml)) {
-                out.write(xmlContent.getBytes());
+            byte[] existing = networkXml.exists()
+                    ? java.nio.file.Files.readAllBytes(networkXml.toPath()) : null;
+            String updated = JellyfinNetworkConfig.updated(existing);
+            if (updated != null) {
+                if (MediaStorageManager.safeAtomicWrite(networkXml,
+                        updated.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                    Log.i(TAG, "Written network.xml");
+                } else {
+                    Log.e(TAG, "Failed to write network.xml");
+                }
             }
-            Log.i(TAG, "Written network.xml enabling remote access and virtual interface binding.");
             JellyfinEncodingConfig.ensureDefaultEncodingXml(null);
         } catch (Exception e) {
             Log.e(TAG, "Failed to write network.xml: " + e.getMessage(), e);
