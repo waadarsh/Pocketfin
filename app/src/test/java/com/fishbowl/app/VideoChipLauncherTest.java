@@ -97,6 +97,25 @@ public class VideoChipLauncherTest {
         }
     }
 
+    private static final String HDR = "setparams=color_trc=smpte2084,"
+            + "scale=trunc(iw/4)*2:trunc(ow/a/2)*2,tonemapx=tonemap=bt2390:peak=100:p=bt709:format=yuv420p";
+
+    @Test
+    public void toneMapsHdrOnTheGraphicsChip() throws Exception {
+        String last = transcode("hevc", HDR, false);
+        assertTrue(last, last.startsWith("-init_hw_device opencl=ocl -filter_hw_device ocl -c:v hevc_mediacodec"));
+        assertTrue(last, last.contains("setparams=color_trc=smpte2084,format=p010,hwupload,"
+                + "scale_opencl=w=trunc(iw/4)*2:h=trunc(ow/a/2)*2:format=p010,"
+                + "tonemap_opencl=tonemap=bt2390:peak=100:p=bt709:format=nv12,hwdownload,format=nv12"));
+    }
+
+    @Test
+    public void toneMapsOnTheProcessorWithItsOwnDecoderWhereOpenClFails() throws Exception {
+        String last = transcode("hevc", HDR, true);
+        assertTrue(last, last.startsWith("-i in.mkv"));
+        assertTrue(last, last.contains(HDR));
+    }
+
     @Test
     public void refusesNewVideoConversionsWhileTooHot() throws Exception {
         assertEquals(1, run("-i", "in.mkv", "-codec:v:0", "libx264", "out.ts"));

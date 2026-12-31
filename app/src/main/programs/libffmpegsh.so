@@ -41,7 +41,7 @@ chip=0
 [ -e "$root/use-video-chip" ] && chip=1
 [ $v4l2 = 1 ] || { [ $software = 1 ] && [ $chip = 1 ]; } || exec "$real" "$@"
 
-mode=software decoder= rate= gop= gpu= scaler=cpu
+mode=software decoder= rate= gop= gpu= scaler=cpu hdr=0
 gpu_init="-init_hw_device opencl=ocl -filter_hw_device ocl"
 # The phone's own OpenCL driver, seen only by the runs that resize on the graphics chip
 gpu_libs=$root/gpulib:$LD_LIBRARY_PATH
@@ -53,9 +53,17 @@ if [ $chip = 1 ]; then
     probe=${probe%%'
 '*}
 
-    # 10-bit tone mapping needs the software decoder's frames
+    # Processor tone mapping needs the software decoder's frames. The graphics chip can tone map
+    # HDR10 from the chip decoder, so Jellyfin's plain HEVC form of it is handled further down.
     decoder=
     case $filter in
+        *"["*tonemap*) ;;
+        *smpte2084*",scale="*",tonemapx="*":format=yuv420p")
+            case ${filter##*",tonemapx="} in
+                *,*) ;;
+                *) [ "${probe%%,*}" = hevc ] && decoder=hevc_mediacodec hdr=1 ;;
+            esac
+            ;;
         *tonemap*) ;;
         *)
             case ${probe%%,*} in
@@ -105,6 +113,15 @@ if [ $chip = 1 ]; then
             ;;
     esac
 
+    # HDR10: ...,scale=W:H,tonemapx=OPTS:format=yuv420p becomes resize and tone map on the graphics
+    # chip. The chip decoder hands over 8-bit frames, and without format=p010 the picture turns pink.
+    if [ $hdr = 1 ]; then
+        chain=${filter%",tonemapx="*}
+        size=${chain##*",scale="}
+        tone=${filter##*",tonemapx="}
+        gpu="${chain%",scale="*},format=p010,hwupload,scale_opencl=w=${size%%:*}:h=${size#*:}:format=p010,tonemap_opencl=${tone%":format=yuv420p"}:format=nv12,hwdownload,format=nv12"
+    fi
+
     # Try a few frames with the real filter before committing: a chip failure here is recoverable
     try() {
         case $filter in
@@ -125,11 +142,13 @@ if [ $chip = 1 ]; then
     mode=software
     if [ -n "$decoder" ] && [ -n "$gpu" ] && try_gpu; then
         mode=both scaler=gpu
-    elif [ -n "$decoder" ] && try "-c:v $decoder"; then
+    elif [ -n "$decoder" ] && [ $hdr = 0 ] && try "-c:v $decoder"; then
         mode=both
     elif try ""; then
         mode=encode
     fi
+    # HDR the graphics chip could not take keeps the software decoder
+    [ $hdr = 1 ] && [ $scaler = cpu ] && decoder=
     echo "Fishbowl: video chip mode=$mode decoder=${decoder:-none} resize=$scaler" >&2
 fi
 
