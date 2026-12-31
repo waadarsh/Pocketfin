@@ -485,6 +485,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                     now.progress, now.method, now.reasons));
         }
         onUi(() -> ui.setPlaying(rows));
+        DeviceChecks.record(this, sessions);
     }
 
     private void showJobs(JSONArray tasks) throws JSONException {
@@ -959,6 +960,39 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                     "Sign out", () -> change(api -> api.send(ServerApi.signOutDevice(id))));
             return;
         }
+    }
+
+    @Override
+    public void showDeviceChecks() {
+        List<DeviceChecks.Report> reports = DeviceChecks.read(this);
+        PocketfinDialog d = new PocketfinDialog(this).title("What each device plays");
+        d.text(reports.isEmpty()
+                ? "Nothing noted yet. Play something on a device while the server runs."
+                : "Noted from what has been played. A format not listed may still work.");
+        Instant now = Instant.now();
+        for (DeviceChecks.Report report : reports) {
+            String last = report.lastSeen.isEmpty() ? "nothing played yet"
+                    : "played " + ServerData.ago(report.lastSeen, now);
+            String converted = report.conversions == 0 ? "" : "\nSome things are converted for it";
+            d.row(report.name, report.app + " · " + last + converted, "", Tone.NORMAL, () -> {
+                d.dismiss();
+                showDeviceCheck(report);
+            });
+        }
+        d.button("Close");
+        d.show();
+    }
+
+    private void showDeviceCheck(DeviceChecks.Report report) {
+        PocketfinDialog d = new PocketfinDialog(this).title(report.name).subtitle(report.app);
+        d.text(report.detail);
+        // To start afresh, after the app or the device has changed
+        d.button("Forget", ButtonKind.DANGER, () -> {
+            DeviceChecks.forget(this, report.id);
+            showDeviceChecks();
+        });
+        d.button("Close", ButtonKind.PRIMARY, null);
+        d.show();
     }
 
     @Override

@@ -177,6 +177,14 @@ not tried on a phone.
 1.13.0, and playback, restore, a runtime reinstall and the widget restart were checked. A first install on a clean phone
 and start on boot were not tried.
 
+1.15.0 (released): HEVC pieces from the video chip decode on their own, MKV seek repair, recently added posters on
+Home and client device checks. On the S23: HEVC pieces were checked one by one (not by seeking in a player), a broken
+test MKV was repaired and played, posters opened their item and one device was recorded. Not tried: large or HDR files
+in MKV repair, and devices other than the S23.
+
+1.15.1: recently added posters removed from Home. They belong in the admin screens planned for 2.0.0; the code
+(HomePosters, LibraryPosters, ui/PosterSection) is kept for that.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

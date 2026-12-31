@@ -455,8 +455,12 @@ public class JellyfinServerService extends Service implements JellyfinController
         boolean playing = playback.update(VitalsReader.transcodeRunning(),
                 android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid()),
                 android.os.SystemClock.elapsedRealtime());
-        if (playing) acquireWifiLock();
-        else releaseWifiLock();
+        if (playing) {
+            acquireWifiLock();
+            DeviceChecks.sample(this);
+        } else {
+            releaseWifiLock();
+        }
     }
 
     /**

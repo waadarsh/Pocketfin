@@ -320,7 +320,9 @@ while [ $count -gt 0 ]; do
                     set -- "$@" libx265
                     [ $v4l2 = 1 ] && set -- "$@" -preset veryfast
                 else
-                    set -- "$@" hevc_mediacodec
+                    # Through Java the chip's HEVC output has one start frame, so later segments do not
+                    # decode on their own. Its native interface does not have that fault.
+                    set -- "$@" hevc_mediacodec -ndk_codec 1 -ndk_async 1
                     [ -z "$bitrate" ] && set -- "$@" -b:v "${maxrate:-4000000}"
                     [ -n "$rate" ] && set -- "$@" -r $rate
                     [ -n "$gop" ] && set -- "$@" -g $gop

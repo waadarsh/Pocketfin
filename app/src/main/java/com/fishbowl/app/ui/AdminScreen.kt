@@ -656,6 +656,9 @@ private fun Devices(devices: List<DeviceRow>?, actions: AdminActions, modifier: 
             } else {
                 DeviceTable(devices)
             }
+            FilledTonalButton(onClick = actions::showDeviceChecks, Modifier.fillMaxWidth()) {
+                Text("What each device plays…")
+            }
             if (devices.any { !it.own }) {
                 FilledTonalButton(onClick = actions::chooseDeviceToSignOut, Modifier.fillMaxWidth()) {
                     Text("Sign out a device…")

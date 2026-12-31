@@ -13,7 +13,7 @@ import java.util.List;
  * repeats it in the library's options. A backup brought to another phone can name folders that are
  * not there.
  */
-final class LibraryFolders {
+public final class LibraryFolders {
 
     static final class Folder {
         final String library;
@@ -29,6 +29,13 @@ final class LibraryFolders {
 
     static File ofThisPhone() {
         return new File(AppPaths.HOME_DIR, ".local/share/jellyfin/root/default");
+    }
+
+    /** The folders of this phone's libraries. */
+    public static List<File> paths() {
+        List<File> paths = new ArrayList<>();
+        for (Folder folder : list(ofThisPhone())) paths.add(new File(folder.path));
+        return paths;
     }
 
     static List<Folder> list(File libraries) {

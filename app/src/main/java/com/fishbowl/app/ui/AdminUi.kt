@@ -111,4 +111,5 @@ interface AdminActions : AdminServerActions {
     fun userPermissions(id: String)
     fun quickConnect(id: String)
     fun chooseDeviceToSignOut()
+    fun showDeviceChecks()
 }
