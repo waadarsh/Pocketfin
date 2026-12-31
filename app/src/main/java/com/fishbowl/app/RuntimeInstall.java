@@ -54,7 +54,8 @@ final class RuntimeInstall {
     /** Puts back or finishes what an interrupted install left. Only renames, apart from a stub. */
     void recover() throws IOException {
         if (!exists(previous)) return;
-        if (!exists(staging) && live.isDirectory()) {
+        // Only the new runtime carries the note; a bare folder at the live path must not cost the previous one
+        if (!exists(staging) && new File(live, MARKER_NOTE).isFile()) {
             commit();
             return;
         }

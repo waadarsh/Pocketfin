@@ -140,6 +140,16 @@ public class RuntimeInstallTest {
     }
 
     @Test
+    public void aBareFolderDoesNotPassForTheNewRuntime() throws Exception {
+        assertTrue(live.renameTo(install.previous));
+        write(new File(live, "etc/env"), ""); // no staging folder, and nothing installed here
+
+        install.recover();
+
+        assertOld();
+    }
+
+    @Test
     public void deletingDoesNotFollowLinks() throws Exception {
         File media = folder.newFolder("media");
         write(new File(media, "film.mkv"), "film");
