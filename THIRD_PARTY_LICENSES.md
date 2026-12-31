@@ -29,7 +29,6 @@ In accordance with Section 6 of the GNU General Public License v3.0 (*Conveying 
 | **Termux Bootstrap Archive** | `2026.02.12-r1` (Android 7+) | [termux/termux-packages](https://github.com/termux/termux-packages) | GNU GPLv3 |
 | **Apache Commons Compress** | `1.28.0` | [apache/commons-compress](https://github.com/apache/commons-compress) | Apache License 2.0 |
 | **XZ for Java** | `1.12` | [tukaani-project/xz-java](https://tukaani.org/xz/java.html) | Public Domain |
-| **Markwon Markdown Library** | `4.6.2` | [noties/Markwon](https://github.com/noties/Markwon) | Apache License 2.0 |
 
 > **FFmpeg Compilation Notice:** The bundled mobile FFmpeg transcoding binary is compiled exclusively using free and open-source codecs and libraries. It is built **without** `--enable-nonfree` (such as Fraunhofer FDK AAC) to ensure full legal redistributability under GNU GPLv3 / LGPLv3.
 
@@ -43,16 +42,11 @@ In accordance with Section 6 of the GNU General Public License v3.0 (*Conveying 
 - **Website:** <https://jellyfin.org>
 - **Notice:** Pocketfin is an independent, unofficial community project. It is not affiliated with, endorsed by, maintained by, or sponsored by the official Jellyfin Project.
 
-### Termux Subsystems & Shared Libraries
+### Termux
 - **Copyright:** (c) Fredrik Fornwall and Termux Contributors
-- **License:** GNU General Public License v3.0 (GPLv3), with modules under MIT and Apache 2.0
-- **Source:** <https://github.com/termux/termux-app>
-- **Notice:** Pocketfin incorporates modified components from the Termux project for POSIX process management and terminal session handling. Termux is a trademark of its respective authors.
-
-### Terminal Emulator for Android
-- **Copyright:** (c) 2011–2016 Jack Palevich
-- **License:** Apache License, Version 2.0
-- **Source:** <https://github.com/jackpal/Android-Terminal-Emulator>
+- **License:** GNU General Public License v3.0 (GPLv3) for the build scripts; each package keeps its own license
+- **Source:** <https://github.com/termux/termux-packages>, <https://github.com/termux/termux-app>
+- **Notice:** The bundled runtime includes libraries and programs built as Termux packages. Pocketfin no longer contains the Termux app's code; earlier releases did. Termux is a trademark of its respective authors.
 
 ### libwebp
 

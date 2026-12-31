@@ -3,16 +3,6 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-ext {
-    // The packageVariant defines the bootstrap variant that will be included in the app APK.
-    // This must be supported by com.termux.shared.termux.TermuxBootstrap.PackageVariant or app will
-    // crash at startup.
-    // Bootstrap of a different variant must not be manually installed by the user after app installation
-    // by replacing $PREFIX since app code is dependant on the variant used to build the APK.
-    // Currently supported values are: [ "apt-android-7" "apt-android-5" ]
-    packageVariant = System.getenv("TERMUX_PACKAGE_VARIANT") ?: "apt-android-7" // Default: "apt-android-7"
-}
-
 // Lets release code be compiled and signed with the testkey, to check it. Such an APK is not for publishing.
 def isReleaseValidation = project.hasProperty("validateReleaseCompilation") ||
         project.hasProperty("FISHBOWL_VALIDATE_RELEASE") ||
@@ -22,7 +12,7 @@ android {
     namespace "com.fishbowl.app"
 
     compileSdk { version = release(37) { minorApiLevel = 1 } }
-    ndkVersion = System.getenv("JITPACK_NDK_VERSION") ?: project.properties.ndkVersion
+    ndkVersion = project.properties.ndkVersion
     def appVersionName = System.getenv("TERMUX_APP_VERSION_NAME") ?: ""
     def apkVersionTag = System.getenv("TERMUX_APK_VERSION_TAG") ?: ""
     def splitAPKsForDebugBuilds = System.getenv("TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS") ?: "1"
@@ -31,19 +21,12 @@ android {
     dependencies {
         implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
         implementation "androidx.annotation:annotation:1.11.0"
+        implementation "androidx.appcompat:appcompat:1.6.1"
         implementation "androidx.core:core:1.19.0"
         implementation "androidx.documentfile:documentfile:1.1.0"
         implementation "com.google.android.material:material:1.12.0"
-        implementation "com.google.guava:guava:24.1-jre"
-        implementation "io.noties.markwon:core:$markwonVersion"
-        implementation "io.noties.markwon:ext-strikethrough:$markwonVersion"
-        implementation "io.noties.markwon:linkify:$markwonVersion"
-        implementation "io.noties.markwon:recycler:$markwonVersion"
-        implementation 'com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava'
-
         implementation "org.apache.commons:commons-compress:1.28.0"
         implementation "org.tukaani:xz:1.12"
-        implementation project(":termux-shared")
     }
 
     defaultConfig {
@@ -67,11 +50,6 @@ android {
             versionName appVersionName
         }
         validateVersionName(versionName)
-
-        buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
-
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "dev.waadarsh.pocketfin"
-        manifestPlaceholders.TERMUX_APP_NAME = "Pocketfin"
 
 
         splits {
@@ -244,13 +222,6 @@ def validateVersionName(String versionName) {
     // ^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$
     if (!java.util.regex.Pattern.matches("^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*))?(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?\$", versionName))
         throw new GradleException("The versionName '"  + versionName + "' is not a valid version as per semantic version '2.0.0' spec in the format 'major.minor.patch(-prerelease)(+buildmetadata)'. https://semver.org/spec/v2.0.0.html.")
-}
-
-// Termux native bootstrap archives retired in favor of embedded JellyfinBootstrapper.
-task downloadBootstraps() {
-    doLast {
-        logger.info("Termux native bootstrap archives retired; runtime managed by JellyfinBootstrapper.")
-    }
 }
 
 // Programs the server starts must ship inside the APK (see ServerPrograms)
