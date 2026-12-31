@@ -3879,7 +3879,7 @@ public final class FishbowlActivity extends AppCompatActivity
         refreshServerHealthUI();
 
         // Broadcast state change to Home Screen Widgets and Quick Settings Tile
-        com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgets(this);
+        com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(this);
         FishbowlQuickSettingsTileService.requestTileUpdate(this);
     }
 

@@ -336,7 +336,7 @@ public class JellyfinServerService extends Service implements JellyfinController
 
                 Notification notification = buildNotification(title, shortText, expandedText, subText, iconRes, jfRunning, anyRunning, isInitializing, isFailed);
                 promoteToForeground(notification);
-                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgets(getApplicationContext());
+                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(getApplicationContext());
             } else if (isFailed && hasStarted) {
                 // Failure occurred - report real error instead of leaving "Starting..." or stopping silently
                 serviceStartTimeMs = 0;
@@ -345,13 +345,13 @@ public class JellyfinServerService extends Service implements JellyfinController
                 String title = (jfState == JellyfinController.State.CRASH_LOOP) ? "Jellyfin: Crash Loop" : "Jellyfin: Server Error";
                 Notification failNotif = buildNotification(title, err, err, "Error", R.drawable.ic_fishbowl_logo, false, false, false, true);
                 promoteToForeground(failNotif);
-                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgets(getApplicationContext());
+                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(getApplicationContext());
             } else if (hasStarted) {
                 // Fully stopped cleanly after having been active
                 serviceStartTimeMs = 0;
                 hasStarted = false;
                 releaseLocks();
-                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgets(getApplicationContext());
+                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(getApplicationContext());
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         stopForeground(STOP_FOREGROUND_REMOVE);

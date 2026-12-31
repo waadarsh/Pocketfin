@@ -1548,7 +1548,7 @@ public class JellyfinController {
         Context ctx = appContext;
         if (ctx != null) {
             try {
-                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgets(ctx);
+                com.fishbowl.app.widget.FishbowlWidgetProvider.updateAllWidgetsLater(ctx);
             } catch (Throwable ignored) {}
         }
     }

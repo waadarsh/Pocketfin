@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Android Home Screen Widget Provider for Fishbowl.
@@ -50,6 +51,8 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
 
     private static final Handler sWidgetHandler = new Handler(Looper.getMainLooper());
     private static final ExecutorService sAsyncExecutor = Executors.newSingleThreadExecutor();
+    private static final ExecutorService sRedrawExecutor = Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean sRedrawWaiting = new AtomicBoolean();
 
     public static final String ACTION_START_JELLYFIN = "com.fishbowl.app.widget.ACTION_START_JELLYFIN";
     public static final String ACTION_START_ALL      = "com.fishbowl.app.widget.ACTION_START_ALL";
@@ -363,6 +366,19 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
                 || AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED.equals(action)) {
             updateAllWidgets(context);
         }
+    }
+
+    /**
+     * The same, away from the caller's thread: building every size and handing it to the launcher
+     * takes a quarter of a second. Calls made while one is waiting are covered by it.
+     */
+    public static void updateAllWidgetsLater(Context context) {
+        if (!sRedrawWaiting.compareAndSet(false, true)) return;
+        Context app = context.getApplicationContext();
+        sRedrawExecutor.execute(() -> {
+            sRedrawWaiting.set(false);
+            updateAllWidgets(app);
+        });
     }
 
     public static void updateAllWidgets(Context context) {
