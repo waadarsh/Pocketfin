@@ -57,6 +57,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.Role
@@ -100,6 +103,7 @@ class FieldBlock(val label: String, initial: String) {
     var visible by mutableStateOf(true)
     var numeric = false
     var secret = false
+    var revealed by mutableStateOf(false)
     var onChange: Runnable? = null
 }
 
@@ -444,7 +448,23 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     else -> KeyboardOptions.Default
                 },
                 label = { Text(block.label) },
-                visualTransformation = if (block.secret) PasswordVisualTransformation() else VisualTransformation.None,
+                visualTransformation = if (block.secret && !block.revealed) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                trailingIcon = if (block.secret) {
+                    {
+                        IconButton(onClick = { block.revealed = !block.revealed }) {
+                            Icon(
+                                painterResource(if (block.revealed) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                contentDescription = if (block.revealed) "Hide password" else "Show password",
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
                 singleLine = true,
                 modifier = modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
