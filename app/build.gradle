@@ -13,6 +13,11 @@ ext {
     packageVariant = System.getenv("TERMUX_PACKAGE_VARIANT") ?: "apt-android-7" // Default: "apt-android-7"
 }
 
+// Lets release code be compiled and signed with the testkey, to check it. Such an APK is not for publishing.
+def isReleaseValidation = project.hasProperty("validateReleaseCompilation") ||
+        project.hasProperty("FISHBOWL_VALIDATE_RELEASE") ||
+        (System.getenv("GITHUB_WORKFLOW") == "Build Bot")
+
 android {
     namespace "com.termux"
 
@@ -94,9 +99,6 @@ android {
             // Refuses silent testkey fallback for release tasks, in CI and locally.
             def isReleaseTask = gradle.startParameter.taskNames.any { it.contains("Release") }
             def releaseKeyStorePath = System.getenv("FISHBOWL_RELEASE_KEYSTORE_PATH") ?: (project.findProperty("FISHBOWL_RELEASE_KEYSTORE_PATH") ?: null)
-            def isReleaseValidation = project.hasProperty("validateReleaseCompilation") ||
-                                      project.hasProperty("FISHBOWL_VALIDATE_RELEASE") ||
-                                      (System.getenv("GITHUB_WORKFLOW") == "Build Bot")
             if (releaseKeyStorePath && file(releaseKeyStorePath).exists()) {
                 storeFile file(releaseKeyStorePath)
                 keyAlias System.getenv("FISHBOWL_RELEASE_KEY_ALIAS") ?: (project.findProperty("FISHBOWL_RELEASE_KEY_ALIAS") ?: 'alias')
@@ -183,6 +185,34 @@ androidComponents {
                 "Pocketfin-v" + name + "-" + variant.buildType + (abi ? "-" + abi : "-universal") + ".apk"
             })
         }
+    }
+}
+
+// testkey_untrusted.jks is in git, so anyone can sign with it. A release must not be signed with its
+// certificate, however the keystore holding it is named or wrapped. Checked on the task graph, so that it
+// also covers tasks such as "assemble" that build a release without naming it.
+def testKeyCertificate = "b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1" // SHA-256
+
+gradle.taskGraph.whenReady { graph ->
+    def signsRelease = graph.allTasks.any {
+        it.project == project && it.name in ["packageRelease", "packageReleaseUniversalApk", "signReleaseBundle"]
+    }
+    if (!signsRelease || isReleaseValidation) return
+
+    def signing = android.signingConfigs.release
+    def certificate = null
+    try {
+        certificate = java.security.KeyStore.getInstance(signing.storeFile, signing.storePassword.toCharArray())
+                .getCertificate(signing.keyAlias)
+    } catch (IOException | java.security.GeneralSecurityException ignored) {
+        // Reported below: a key that cannot be checked is not used
+    }
+    if (certificate == null) {
+        throw new GradleException("Cannot read the release signing certificate. Check FISHBOWL_RELEASE_KEYSTORE_PATH, FISHBOWL_RELEASE_KEY_ALIAS and FISHBOWL_RELEASE_STORE_PASSWORD.")
+    }
+    def fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
+    if (fingerprint == testKeyCertificate) {
+        throw new GradleException("The release signing key is the public testkey (app/testkey_untrusted.jks or a copy of it): anyone can sign an update to an APK that uses it. Set FISHBOWL_RELEASE_KEYSTORE_PATH to a private keystore. To only check that release code compiles, add -PvalidateReleaseCompilation=true.")
     }
 }
 
