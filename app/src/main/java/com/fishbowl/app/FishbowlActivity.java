@@ -201,16 +201,6 @@ public final class FishbowlActivity extends AppCompatActivity
             vitalsReader = new VitalsReader(getApplicationContext());
             vitalsHandler.post(vitalsRunnable);
         }
-        updatePosters();
-    }
-
-    private HomePosters homePosters;
-
-    /** Reads them only while Home is in front; see HomePosters for how often. */
-    private void updatePosters() {
-        if (homePosters == null) homePosters = HomePosters.create(this);
-        homePosters.update(vitalsResumed && activeTab == 0, homeUi.getOpenVisible() && homeUi.getOpenReady(),
-                homeUi::setPosters);
     }
 
     // State of the Compose Home screen and navigation bar
@@ -3836,7 +3826,6 @@ public final class FishbowlActivity extends AppCompatActivity
         boolean running = state == JellyfinController.State.RUNNING;
         homeUi.setOpenVisible(running);
         homeUi.setOpenReady(isReady);
-        updatePosters();
 
         boolean startEnabled = false;
         String startLabel;

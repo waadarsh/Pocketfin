@@ -384,7 +384,6 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             if (ui.batteryPrompt) BatteryCard(actions)
         }
     }
-    val posters = remember(ui) { movableContentOf { PosterSection(ui.posters) } }
     val connect = remember(ui) { movableContentOf { ConnectRow(ui) } }
     val vitals = remember(ui) { movableContentOf { VitalsSection(ui.vitals) } }
     val temperature = remember(ui) {
@@ -398,7 +397,6 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             first = {
                 header()
                 controls()
-                posters()
                 connect()
                 temperature()
             },
@@ -407,7 +405,6 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
     } else {
         header()
         controls()
-        posters()
         vitals()
         temperature()
         connect()

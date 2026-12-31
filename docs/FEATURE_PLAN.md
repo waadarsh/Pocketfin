@@ -182,6 +182,9 @@ Home and client device checks. On the S23: HEVC pieces were checked one by one (
 test MKV was repaired and played, posters opened their item and one device was recorded. Not tried: large or HDR files
 in MKV repair, and devices other than the S23.
 
+1.15.1: recently added posters removed from Home. They belong in the admin screens planned for 2.0.0; the code
+(HomePosters, LibraryPosters, ui/PosterSection) is kept for that.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
