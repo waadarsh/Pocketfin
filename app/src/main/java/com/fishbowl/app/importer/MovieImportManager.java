@@ -14,6 +14,7 @@ import android.util.Log;
 
 import androidx.documentfile.provider.DocumentFile;
 
+import com.fishbowl.app.JellyfinTasks;
 import com.fishbowl.app.MediaStorageManager;
 import com.fishbowl.app.StorageDriveHelper;
 
@@ -24,8 +25,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,7 +39,6 @@ public final class MovieImportManager {
 
     private static final String TAG = "MovieImportManager";
     private static final int BUFFER_SIZE = 64 * 1024; // 64 KB streaming buffer
-    private static final String JELLYFIN_REFRESH_URL = "http://127.0.0.1:8096/Library/Refresh";
 
     public enum ConflictStrategy {
         KEEP_BOTH,
@@ -664,18 +662,7 @@ public final class MovieImportManager {
     }
 
     private boolean triggerJellyfinScan() {
-        try {
-            URL url = new URL(JELLYFIN_REFRESH_URL);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(3000);
-            int code = conn.getResponseCode();
-            conn.disconnect();
-            return code >= 200 && code < 400;
-        } catch (Throwable t) {
-            Log.d(TAG, "Jellyfin library refresh HTTP call skipped (Server offline or port unreachable): " + t.getMessage());
-            return false;
-        }
+        // Jellyfin turns down a scan that is not signed in
+        return JellyfinTasks.refreshLibraries(appContext);
     }
 }

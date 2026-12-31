@@ -22,7 +22,7 @@ import java.util.Set;
  * Stops and restarts Jellyfin's heavy scheduled tasks through the server's own API. It signs in with
  * an administrator password the app already keeps encrypted. Call off the main thread.
  */
-final class JellyfinTasks {
+public final class JellyfinTasks {
 
     private static final String TAG = "JellyfinTasks";
     private static final String SERVER = "http://127.0.0.1:8096";
@@ -109,6 +109,33 @@ final class JellyfinTasks {
             Log.w(TAG, "Could not manage the library scan: " + e.getMessage());
             return false;
         }
+    }
+
+    /** One request to the server, signed in. */
+    interface Sender {
+        void send(ServerApi.Request request) throws IOException, JSONException;
+    }
+
+    /** Asks the server to scan every library, signed in as above. */
+    public static boolean refreshLibraries(Context context) {
+        JellyfinTasks server = new JellyfinTasks();
+        return scan(request -> server.call(context, request.method, request.path, request.body));
+    }
+
+    /**
+     * Tries twice: a refused saved key is forgotten by the first try, so the second signs in with
+     * the password.
+     */
+    static boolean scan(Sender sender) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                sender.send(ServerApi.scanLibraries());
+                return true;
+            } catch (IOException | JSONException e) {
+                Log.w(TAG, "Could not ask for a library scan: " + e.getMessage());
+            }
+        }
+        return false;
     }
 
     private String call(Context context, String method, String path) throws IOException, JSONException {
