@@ -30,8 +30,7 @@ import java.util.Set;
  * Universal Android Background Survival & Multi-Service Foreground Service.
  *
  * Keeps Fishbowl media server process alive across all Android devices & OEMs.
- * Holds PARTIAL_WAKE_LOCK as long as ANY service (Jellyfin, Transmission, Radarr,
- * Sonarr, Prowlarr, Seerr) is running or active.
+ * Holds PARTIAL_WAKE_LOCK as long as the server is running or active.
  * Activity does not own service lifetime.
  */
 public class JellyfinServerService extends Service implements JellyfinController.Listener {

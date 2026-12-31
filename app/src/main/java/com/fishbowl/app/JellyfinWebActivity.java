@@ -34,7 +34,6 @@ import java.net.InetAddress;
 
 /**
  * Phase 12: Playback & Streaming Performance Hardened Jellyfin Activity.
- * Also supports generic in-app service Web UI loading (Radarr, Sonarr, Prowlarr, Transmission, Seerr).
  */
 public final class JellyfinWebActivity extends AppCompatActivity implements JellyfinController.Listener {
     private static final String TAG = "JellyfinWebActivity";
@@ -129,7 +128,7 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
         }
 
         // Enable responsive mobile viewport: respects <meta name="viewport" content="width=device-width">
-        // so Radarr and Sonarr automatically detect and render their sleek mobile UI on phones,
+        // so the web page renders its mobile layout on phones,
         // while continuing to render the desktop UI when accessed from a desktop PC browser.
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
@@ -569,9 +568,7 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
             int port = uri.getPort();
             if (host == null) return false;
             boolean isLocal = "127.0.0.1".equals(host) || "localhost".equals(host) || isLocalOrLanHost(host);
-            boolean isAllowedPort = (port == 8096 || port == 7878 || port == 8989 || port == 9696
-                    || port == 9091 || port == 5055 || port == 6767 || port == 8686 || port == 9117);
-            return isLocal && isAllowedPort;
+            return isLocal && port == 8096;
         } catch (Throwable t) {
             return false;
         }
