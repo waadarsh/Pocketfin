@@ -173,6 +173,10 @@ a password, and the database is checked before the server starts. A runtime inst
 one in place. Restore with a password and a reinstall cut off part way were checked on the S23; a damaged database was
 not tried on a phone.
 
+1.14.0 (released): the Termux modules are gone and the app lives in its own namespace. On the S23 it installed over
+1.13.0, and playback, restore, a runtime reinstall and the widget restart were checked. A first install on a clean phone
+and start on boot were not tried.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
