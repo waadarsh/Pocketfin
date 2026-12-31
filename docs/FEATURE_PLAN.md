@@ -145,6 +145,19 @@ thread, which ended the tab lag; CPU and memory trends as areas. HDR conversion 
 1.12.1 (released): H.264 headers repeated on every keyframe in MPEG-TS segments, so a seek into a
 conversion no longer hangs the Jellyfin app. HEVC output from the chip is still open.
 
+### Next releases (agreed 2027-01-01)
+
+Item numbers refer to the Fishbowl comparison report, section 7. Ask before starting each release.
+
+- **1.12.x fixes:** a restart limit that holds, no rewrite of network.xml at every start, wake lock renewal past 24 h,
+  leftover FFmpeg cleanup after a crash, reset PIN hidden on the lock screen, check the .NET ThreadPool
+  ForceMin/ForceMax settings, Wi-Fi lock during playback (item 13), unused API key hiding code (item 9), signing that
+  refuses the public test key, and a 16 KB alignment check in CI.
+- **1.13.0 safety:** encrypted backups or a warning, staged install with rollback, recovery preferring an old zip over a
+  newer copy (item 6), the unauthenticated library scan after import (item 7), and an empty or mismatched database
+  overwriting a good backup (item 12, verify first).
+- **1.14.0:** remove Termux. Move pathfix into the app first; keep paths, applicationId and sharedUserId.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
