@@ -92,6 +92,7 @@ interface ImporterActions {
     fun scanDownloads()
     fun chooseFolder()
     fun chooseFiles()
+    fun repairMkv()
     fun setDetect(on: Boolean)
     fun setKeepScreenOn(on: Boolean)
     fun clearHistory()
