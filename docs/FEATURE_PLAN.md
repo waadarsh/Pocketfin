@@ -165,6 +165,9 @@ Item numbers refer to the Fishbowl comparison report, section 7. Ask before star
   screens on Jellyfin's APIs, reusing what Pocketfin already has. Order: server management, then the APIs, then the screens.
 - **After that:** try running Jellyfin without its web client (headless).
 
+1.12.2 (released): the 1.12.x fixes and OLED mode. The .NET thread pool rename was left out on purpose, since it
+would cap the server's threads for the first time. A server that freezes after start-up is still not detected.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
