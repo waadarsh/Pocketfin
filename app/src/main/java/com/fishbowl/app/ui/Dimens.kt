@@ -39,7 +39,9 @@ internal object Dimens {
     /** Below this width the pill's chosen tab goes without its icon, to keep every label whole. */
     val tightBar = 340.dp
     val rail = 80.dp
-    val railItem = 56.dp
+    /** The margin round the highlight in the side pill, and the play button's arrow beside it. */
+    val railPad = 6.dp
+    val railGlyph = 32.dp
     /** The narrowest a vitals tile, a headline number and a card with rows of its own may get. */
     val tileMin = 150.dp
     /** How wide Home's readings are beside its controls, as a share of them. */

@@ -88,7 +88,7 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
                 Page(actions, wide = false) { Gate(ui.stage, actions) }
             } else {
                 FrostSource {
-                    PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true) { page ->
+                    PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true, upright = useRail()) { page ->
                         val scroll = rememberScrollState()
                         Page(actions, panes = page == AdminPage.DASHBOARD, scroll = scroll) { twoPanes ->
                             when (page) {

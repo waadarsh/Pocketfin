@@ -169,7 +169,7 @@ internal fun Modifier.frostedGlass(surface: Color): Modifier {
         val watch = ViewTreeObserver.OnPreDrawListener {
             val now = Frost.sources.joinToString { source ->
                 val screen = source.view.parent as View
-                "${screen.isShown} ${screen.translationX} ${screen.scaleX} ${screen.alpha}"
+                "${screen.isShown} ${screen.translationX} ${screen.translationY} ${screen.scaleX} ${screen.alpha}"
             }
             if (now != last) {
                 last = now

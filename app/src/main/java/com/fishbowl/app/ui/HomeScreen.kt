@@ -149,13 +149,13 @@ internal fun DestinationBar(
         Box(
             modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
-                .padding(start = Dimens.s),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)),
             contentAlignment = Alignment.CenterStart,
         ) {
             Column(
                 // A window too short for all of it, such as a split screen, scrolls it
-                Modifier.width(railWidth()).verticalScroll(rememberScrollState()).padding(vertical = Dimens.s),
+                // The padding is inside the scrolling part, which would otherwise cut the shadows off
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Dimens.s).width(railWidth()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.s),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -194,11 +194,13 @@ private fun OpenButton(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
         contentColor = if (ready) scheme.onPrimary else scheme.outline,
         shadowElevation = Dimens.barShadow,
     ) {
-        Box(Modifier.size(barSize.height), contentAlignment = Alignment.Center) {
+        // As thick as the pill it stands beside or under
+        val atSide = useRail()
+        Box(Modifier.size(if (atSide) railWidth() else barSize.height), contentAlignment = Alignment.Center) {
             Icon(
                 Icons.Filled.PlayArrow,
                 if (ready) "Open Jellyfin" else "Jellyfin is not running",
-                Modifier.size(barSize.glyph),
+                Modifier.size(if (atSide) Dimens.railGlyph else barSize.glyph),
             )
         }
     }
@@ -286,13 +288,15 @@ private fun Tabs(
             color = Color.Transparent,
             contentColor = content,
         ) {
-            if (vertical) RailItem(icon, label) else BarItem(icon, label, selected)
+            if (vertical) RailItem(icon, label, Modifier.size(railWidth() - Dimens.railPad * 2))
+            else BarItem(icon, label, selected)
         }
     }
     if (vertical) {
+        // The same margin on every side and square items make the highlight a circle that
+        // follows the curve of the pill's ends
         Column(
-            modifier.fillMaxWidth().padding(Dimens.xs).then(behind),
-            verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+            modifier.fillMaxWidth().padding(Dimens.railPad).then(behind),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { items.indices.forEach { item(it) } }
     } else {
@@ -330,12 +334,13 @@ private fun BarItem(icon: Int, label: String, selected: Boolean, modifier: Modif
 @Composable
 private fun RailItem(icon: Int, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxWidth().heightIn(min = Dimens.railItem).padding(vertical = Dimens.xs),
+        modifier,
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), contentDescription = null, Modifier.size(barSize.icon))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        // Small enough for the longest, "Dashboard", to sit inside the circle
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

@@ -54,10 +54,10 @@ import io.github.waadarsh.expressivecharts.StatGroup
  * at the side, where they take width there is to spare and leave the height to the page.
  */
 @Composable
-internal fun useRail(): Boolean {
-    val width = LocalWindowInfo.current.containerSize.width
-    return with(LocalDensity.current) { width.toDp() } >= Dimens.railFrom
-}
+internal fun useRail(): Boolean = isRailWidth(LocalWindowInfo.current.containerSize.width, LocalDensity.current.density)
+
+/** The same question for code that only has the window's width in pixels. */
+internal fun isRailWidth(pixels: Int, density: Float): Boolean = pixels / density >= Dimens.railFrom.value
 
 /** The rail's width, which grows with the text so that its labels keep fitting. */
 @Composable

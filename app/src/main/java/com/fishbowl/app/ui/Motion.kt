@@ -9,7 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
@@ -44,6 +46,8 @@ internal class Back<T>(val to: T, val go: () -> Unit)
 /**
  * Pages that open and close. A deeper page comes in from the end, and leaving it reverses that;
  * with [tabs], the pages stand side by side and slide as one strip, on the spring the pill uses.
+ * With [upright] too, the strip is a column, matching a pill at the side: the next tab comes up
+ * from below, and going back it comes down from above.
  *
  * While a back gesture is held, the page [back] leads to lies underneath and the current one moves
  * aside under the finger; letting go finishes or undoes it. Compose takes the phone's "Remove
@@ -57,6 +61,7 @@ internal fun <T> PageSwitch(
     modifier: Modifier = Modifier,
     back: Back<T>? = null,
     tabs: Boolean = false,
+    upright: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -111,6 +116,12 @@ internal fun <T> PageSwitch(
             val way = if (deeper) 1 else -1
             val edge = swipe
             val change: ContentTransform = when {
+                edge != 0 && !deeper && tabs && upright -> {
+                    val slide = tween<IntOffset>(BACK_MILLIS, easing = LinearEasing)
+                    val dim = tween<Float>(BACK_MILLIS, easing = LinearEasing)
+                    (slideInVertically(slide) { -it / BEHIND_SHIFT } + fadeIn(dim, BEHIND_ALPHA)) togetherWith
+                        (slideOutVertically(slide) { it } + scaleOut(dim, BACK_SCALE))
+                }
                 edge != 0 && !deeper -> {
                     // Even speed, so that the page keeps step with the finger
                     val slide = tween<IntOffset>(BACK_MILLIS, easing = LinearEasing)
@@ -118,6 +129,7 @@ internal fun <T> PageSwitch(
                     (slideInHorizontally(slide) { -edge * it / BEHIND_SHIFT } + fadeIn(dim, BEHIND_ALPHA)) togetherWith
                         (slideOutHorizontally(slide) { edge * it } + scaleOut(dim, BACK_SCALE))
                 }
+                tabs && upright -> slideInVertically(move) { way * it } togetherWith slideOutVertically(move) { -way * it }
                 tabs -> slideInHorizontally(move) { way * it } togetherWith slideOutHorizontally(move) { -way * it }
                 else -> (slideInHorizontally(move) { way * it / PAGE_SHIFT } + fadeIn(fade)) togetherWith
                     (slideOutHorizontally(move) { -way * it / PAGE_SHIFT } + fadeOut(fade))

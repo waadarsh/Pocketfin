@@ -18,8 +18,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The motion between whole screens held as Android views: tabs slide as one strip on the spring
- * the pill uses, and a back gesture moves the front one aside to show what is underneath. Nothing
- * moves when the phone's "Remove animations" is on.
+ * the pill uses, and a back gesture moves the front one aside to show what is underneath. The strip
+ * runs the way the pill does: across in a narrow window, up and down when the pill stands at the
+ * side. Nothing moves when the phone's "Remove animations" is on.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 class ViewMotion {
@@ -29,6 +30,8 @@ class ViewMotion {
     private var front: View? = null
     private var behind: View? = null
     private var edge = 0
+    // Whether the motion in hand runs up and down
+    private var vertical = false
 
     // What the running motion does when it ends, or when another cuts it short
     private var ending: (() -> Unit)? = null
@@ -39,13 +42,18 @@ class ViewMotion {
     /** Whether a back gesture is holding a screen aside. */
     val held: Boolean get() = edge != 0
 
-    /** Slides [to] in from the right when [way] is 1, from the left when -1, pushing [from] out. */
+    /**
+     * Slides [to] in from the end when [way] is 1, from the start when -1, pushing [from] out. The
+     * end is the right, or the bottom when the pill is at the side.
+     */
     fun slide(from: View, to: View, way: Int) {
         // A slide cut short carries on from where the screen now is
-        val start = if (ending != null && (from === front || from === behind)) from.translationX else 0f
+        val upright = atSide(from)
+        val start = if (ending != null && upright == vertical && (from === front || from === behind)) offset(from) else 0f
         stop()
-        val width = from.width.toFloat()
-        if (width == 0f || !ValueAnimator.areAnimatorsEnabled()) {
+        vertical = upright
+        val length = length(from)
+        if (length == 0f || !ValueAnimator.areAnimatorsEnabled()) {
             reset(from)
             reset(to)
             return
@@ -56,12 +64,12 @@ class ViewMotion {
         reset(from)
         from.visibility = View.VISIBLE
         to.visibility = View.VISIBLE
-        fun place(x: Float) {
-            to.translationX = x
-            from.translationX = x - way * width
+        fun place(at: Float) {
+            move(to, at)
+            move(from, at - way * length)
         }
-        place(start + way * width)
-        run(spring, start + way * width, 0f, ::place) {
+        place(start + way * length)
+        run(spring, start + way * length, 0f, ::place) {
             from.visibility = View.GONE
             reset(from)
         }
@@ -70,11 +78,14 @@ class ViewMotion {
     /**
      * Holds [top] as far aside as the gesture's [progress] says, showing [under] if it is not
      * already in view. [fromEdge] is 1 for a gesture from the left edge and -1 from the right.
+     * With the pill at the side, a tab leaves downwards instead, to the one above it in the list.
      */
     fun peek(top: View, under: View?, progress: Float, fromEdge: Int) {
         if (!ValueAnimator.areAnimatorsEnabled() || top.width == 0) return
         if (edge == 0) {
             stop()
+            // Only tabs have something under them; the setup overview still leaves sideways
+            vertical = under != null && atSide(top)
             reset(top)
             under?.let { reset(it) }
             front = top
@@ -110,19 +121,32 @@ class ViewMotion {
     /** How far of the way out the front screen is. */
     private fun heldAt(): Float {
         val top = front ?: return 0f
-        return if (top.width == 0 || edge == 0) 0f else top.translationX / (edge * top.width)
+        return if (length(top) == 0f || edge == 0) 0f else offset(top) / (side() * length(top))
     }
 
     private fun place(out: Float) {
         val top = front ?: return
-        top.translationX = edge * out * top.width
+        move(top, side() * out * length(top))
         val scale = lerp(1f, BACK_SCALE, out)
         top.scaleX = scale
         top.scaleY = scale
         behind?.let {
-            it.translationX = -edge * (1f - out) * top.width / BEHIND_SHIFT
+            move(it, -side() * (1f - out) * length(top) / BEHIND_SHIFT)
             it.alpha = lerp(BEHIND_ALPHA, 1f, out)
         }
+    }
+
+    /** Which way the front screen leaves: with the gesture, or always down when the tabs are a column. */
+    private fun side(): Int = if (vertical) 1 else edge
+
+    private fun atSide(view: View) = isRailWidth(view.rootView.width, view.resources.displayMetrics.density)
+
+    private fun length(view: View): Float = (if (vertical) view.height else view.width).toFloat()
+
+    private fun offset(view: View): Float = if (vertical) view.translationY else view.translationX
+
+    private fun move(view: View, at: Float) {
+        if (vertical) view.translationY = at else view.translationX = at
     }
 
     private fun run(spec: FiniteAnimationSpec<Float>, from: Float, to: Float, step: (Float) -> Unit, end: () -> Unit) {
@@ -157,6 +181,7 @@ class ViewMotion {
 
     private fun reset(view: View) {
         view.translationX = 0f
+        view.translationY = 0f
         view.scaleX = 1f
         view.scaleY = 1f
         view.alpha = 1f
