@@ -13,6 +13,7 @@ import android.system.Os;
 import android.system.OsConstants;
 
 import com.fishbowl.app.ui.Conversion;
+import com.fishbowl.app.ui.Traffic;
 import com.fishbowl.app.ui.VitalCard;
 import com.termux.shared.termux.TermuxConstants;
 
@@ -46,6 +47,11 @@ final class VitalsReader {
     private static final List<Float> CPU_TREND = new ArrayList<>();
     private static final List<Float> MEMORY_TREND = new ArrayList<>();
     static final int TREND_SAMPLES = 60;
+    private static final List<Float> DOWN_TREND = new ArrayList<>();
+    private static final List<Float> UP_TREND = new ArrayList<>();
+    /** The charts place readings two seconds apart, so a longer break starts them again. */
+    private static final long TREND_GAP_MS = 10_000;
+    private static volatile long lastSampleMs;
 
     private final Context context;
     private java.util.Map<Integer, Long> lastProcessTicks;
@@ -61,6 +67,16 @@ final class VitalsReader {
     /** Reads everything once and returns the cards in display order. */
     List<VitalCard> sample(File mediaDir, boolean chipSwitchOn) {
         long now = SystemClock.elapsedRealtime();
+        if (now - lastSampleMs > TREND_GAP_MS) {
+            for (List<Float> trend : java.util.Arrays.asList(CPU_TREND, MEMORY_TREND)) {
+                synchronized (trend) { trend.clear(); }
+            }
+            synchronized (DOWN_TREND) {
+                DOWN_TREND.clear();
+                UP_TREND.clear();
+            }
+        }
+        lastSampleMs = now;
         List<VitalCard> cards = new ArrayList<>();
         cards.addAll(battery());
         cards.add(withTrend(cpu(now), CPU_TREND));
@@ -102,7 +118,7 @@ final class VitalsReader {
                 if (history.size() > TREND_SAMPLES) history.remove(0);
             }
             return new VitalCard(card.getId(), card.getLabel(), card.getValue(), card.getSub(), reading,
-                    new ArrayList<>(history));
+                    new ArrayList<>(history), null, card.getFull());
         }
     }
 
@@ -174,7 +190,24 @@ final class VitalsReader {
         lastRx = rx;
         lastTx = tx;
         lastNetAtMs = now;
-        return networkCard(down, up);
+        return withTraffic(networkCard(down, up), down, up);
+    }
+
+    /** Adds the readings to the traffic history the chart draws. */
+    static VitalCard withTraffic(VitalCard card, double down, double up) {
+        synchronized (DOWN_TREND) {
+            if (down >= 0 && up >= 0) {
+                DOWN_TREND.add((float) down);
+                UP_TREND.add((float) up);
+                if (DOWN_TREND.size() > TREND_SAMPLES) {
+                    DOWN_TREND.remove(0);
+                    UP_TREND.remove(0);
+                }
+            }
+            return new VitalCard(card.getId(), card.getLabel(), card.getValue(), card.getSub(), null,
+                    java.util.Collections.emptyList(), null, null,
+                    new Traffic(new ArrayList<>(DOWN_TREND), new ArrayList<>(UP_TREND)));
+        }
     }
 
     /** Whether any FFmpeg program of this app is converting a video right now. */
@@ -496,13 +529,14 @@ final class VitalsReader {
         String sub = "Server + FFmpeg";
         if (percent == -1) return new VitalCard("cpu", "CPU", "—", "Server not running", null);
         if (percent < 0) return new VitalCard("cpu", "CPU", "…", "Measuring", null);
-        return new VitalCard("cpu", "CPU", Math.round(percent) + "%", sub, (float) (percent / 100d));
+        return new VitalCard("cpu", "CPU", Math.round(percent) + "%", sub, (float) (percent / 100d),
+                java.util.Collections.emptyList(), null, 100f);
     }
 
     static VitalCard memoryCard(long free, long total) {
         if (total <= 0 || free < 0) return new VitalCard("memory", "Memory", "—", "Unknown", null);
         return new VitalCard("memory", "Memory", bytes(free), "free of " + bytes(total),
-                fraction(total - free, total));
+                fraction(total - free, total), java.util.Collections.emptyList(), null, total / 1e9f);
     }
 
     static VitalCard storageCard(long free, long total) {

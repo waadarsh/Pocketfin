@@ -21,6 +21,8 @@ internal object Dimens {
     val primaryButton = 72.dp
     val button = 56.dp
     val chart = 140.dp
+    /** Tall enough for the chart library to put four divisions on the value axis. */
+    val chartTall = 180.dp
     val vitalRing = 40.dp
     val vitalGlyph = 20.dp
     val skeletonRow = 72.dp
@@ -53,7 +55,6 @@ internal object Dimens {
 
     val barShadow = 6.dp
     val rim = 1.dp
-    val trendLine = 2.5.dp
     val navBadge = 40.dp
     /** How far from the end the log may be and still follow new lines. */
     val followSlack = 140.dp

@@ -93,11 +93,18 @@ data class VitalCard @JvmOverloads constructor(
     val value: String,
     val sub: String,
     val progress: Float?,
-    /** Recent readings from 0 to 1, oldest first, drawn as a line under the value. */
+    /** Recent readings from 0 to 1, oldest first. */
     val trend: List<Float> = emptyList(),
     /** Set while a video is being converted; the card then spans the screen and draws the speed. */
     val live: Conversion? = null,
+    /** What a reading of 1 stands for on the chart's axis: 100 per cent, or the installed memory in GB. */
+    val full: Float? = null,
+    /** The server's recent traffic, drawn as a chart. */
+    val traffic: Traffic? = null,
 )
+
+/** Bytes a second received and sent at each reading, oldest first. */
+data class Traffic(val down: List<Float>, val up: List<Float>)
 
 /**
  * A running conversion. speed is null until two readings have been taken, and 1 means just as fast

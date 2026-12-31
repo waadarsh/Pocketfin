@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
+import io.github.waadarsh.expressivecharts.AreaChart
 import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.GaugeChart
 import io.github.waadarsh.expressivecharts.Goal
@@ -40,7 +41,14 @@ internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.xs, top = Dimens.s),
         )
-        CardGrid(Dimens.tileMin) { cards.filter { it.live == null }.forEach { VitalTile(it) } }
+        // A reading with a history gets a card of its own, wide enough for a chart with its axes
+        val (charted, plain) = cards.filter { it.live == null }.partition {
+            (it.full != null && it.trend.size > 2) || (it.traffic?.down?.size ?: 0) > 2
+        }
+        CardGrid(Dimens.tileMin) { plain.forEach { VitalTile(it) } }
+        if (charted.isNotEmpty()) {
+            CardGrid(Dimens.cardMin) { charted.forEach { if (it.traffic != null) TrafficCard(it) else TrendCard(it) } }
+        }
         cards.forEach { card -> card.live?.let { ConversionCard(card, it, Modifier.fillMaxWidth()) } }
     }
 }
@@ -91,15 +99,85 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                 )
             }
             Value(card)
-            if (card.trend.size > 1) {
-                AreaTrend(card.trend, Modifier.fillMaxWidth().height(Dimens.l * 2))
-            }
             Text(
                 card.sub,
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** CPU or memory over the last couple of minutes, on an axis from nothing to all there is. */
+@Composable
+private fun TrendCard(card: VitalCard, modifier: Modifier = Modifier) {
+    val full = card.full ?: return
+    val memory = card.id == "memory"
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Column {
+                Text(if (memory) "Memory in use" else card.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (memory) "${card.value} ${card.sub}" else card.sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AreaChart(
+                series = listOf(ChartSeries(if (memory) "In use" else "CPU", card.trend.map { it * full })),
+                xValues = card.trend.indices.map { (it - card.trend.lastIndex) * SECONDS_PER_SAMPLE },
+                xFormatter = { if (it > -1f) "now" else "${-it.roundToInt()} s ago" },
+                valueFormatter = { if (memory) gigabytes(it) else "${it.roundToInt()}%" },
+                // The line at the top is also what makes the axis reach it
+                goal = Goal(full, if (memory) "Installed" else "All cores"),
+                height = Dimens.chartTall,
+            )
+        }
+    }
+}
+
+private fun gigabytes(value: Float): String = amount(value, "GB")
+
+private fun amount(value: Float, unit: String): String =
+    String.format(Locale.US, if (value == value.roundToInt().toFloat()) "%.0f %s" else "%.1f %s", value, unit)
+
+/** What the server has been receiving and sending, on an axis that grows with the traffic. */
+@Composable
+private fun TrafficCard(card: VitalCard, modifier: Modifier = Modifier) {
+    val traffic = card.traffic ?: return
+    // Whole units on the axis; an idle server still reads in KB, not in fractions of a byte
+    val mega = (traffic.down + traffic.up).any { it >= 1_000_000f }
+    val size = if (mega) 1_000_000f else 1_000f
+    val unit = if (mega) "MB/s" else "KB/s"
+    Surface(
+        modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Column {
+                Text(card.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${card.value}   ${card.sub}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AreaChart(
+                series = listOf(
+                    ChartSeries("Down", traffic.down.map { it / size }),
+                    ChartSeries("Up", traffic.up.map { it / size }),
+                ),
+                xValues = traffic.down.indices.map { (it - traffic.down.lastIndex) * SECONDS_PER_SAMPLE },
+                xFormatter = { if (it > -1f) "now" else "${-it.roundToInt()} s ago" },
+                valueFormatter = { amount(it, unit) },
+                height = Dimens.chartTall,
             )
         }
     }
