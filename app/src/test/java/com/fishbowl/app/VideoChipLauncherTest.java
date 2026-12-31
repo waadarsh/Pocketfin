@@ -129,11 +129,11 @@ public class VideoChipLauncherTest {
         write(new File(root, "use-video-chip"), "");
         write(new File(root, "video-pipe"), "base.apk\n");
         File fake = new File(root, "app_process");
-        write(fake, "#!/bin/sh\nexit " + trialExit + "\n");
+        write(fake, trialExit == 0 ? "#!/bin/sh\necho ok > \"${10}\"\n" : "#!/bin/sh\nexit " + trialExit + "\n");
         ProcessBuilder run = new ProcessBuilder("sh", bin.getPath().replace('\\', '/') + "/ffmpeg",
                 "-ss", "00:00:06.000", "-i", "in.mkv", "-map", "0:0", "-map", "0:1", "-codec:v:0", "libx264",
                 "-b:v", "2000000", "-maxrate", "2000000", "-bufsize", "4000000", "-force_key_frames:0",
-                "expr:gte(t,n_forced*3)", "-vf", HDR, "-codec:a:0", "copy", "-copyts", "-f", "hls", "out.m3u8");
+                "expr:gte(t,n_forced*3)", "-vf", HDR, "-codec:a:0", "copy", "-copyts", "-f", "hls", "-hls_time", "3", "out.m3u8");
         run.environment().put("APP_PROCESS", fake.getAbsolutePath().replace('\\', '/'));
         run.redirectErrorStream(true);
         Process process;
@@ -154,7 +154,7 @@ public class VideoChipLauncherTest {
         String last = piped(0);
         assertTrue(last, last.contains("-ss 00:00:06.000 -i in.mkv -probesize 32768 -analyzeduration 0 "
                 + "-thread_queue_size 512 -f flv -i "));
-        assertTrue(last, last.contains("-map 1:0 -map 0:1 -codec:v:0 copy -codec:a:0 copy -copyts -f hls out.m3u8"));
+        assertTrue(last, last.contains("-map 1:0 -map 0:1 -codec:v:0 copy -codec:a:0 copy -copyts -f hls -hls_time 2 out.m3u8"));
         assertTrue(last, !last.contains("tonemap") && !last.contains("2000000") && !last.contains("n_forced"));
     }
 

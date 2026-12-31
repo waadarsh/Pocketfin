@@ -43,9 +43,10 @@ chip=0
 
 progress=$root/progress
 if [ $((v4l2 + software)) -gt 0 ] && { [ -d "$progress" ] || mkdir -p "$progress" 2>/dev/null; }; then
-    for old in "$progress"/[0-9]* "$progress"/pf-video.[0-9]*; do
+    for old in "$progress"/[0-9]* "$progress"/pf-video.[0-9]* "$progress"/pf-ready.[0-9]*; do
         id=${old##*/}
         id=${id#pf-video.}
+        id=${id#pf-ready.}
         id=${id%.info}
         case $id in *[!0-9]*) continue ;; esac
         [ -d "/proc/$id" ] || rm -f "$old"
@@ -187,12 +188,32 @@ if [ $chip = 1 ]; then
             exec "${APP_PROCESS:-/system/bin/app_process}" / com.fishbowl.app.VideoPipe \
                 "$input" "$start" "$filter" $rate_wanted $segment "$@"
         }
-        if [ $mapped = 1 ] && (video_pipe) </dev/null >/dev/null; then
+        # One start does for both the test and the work: the converter reports once it has made a
+        # first frame, and only then waits at the pipe for FFmpeg. If it cannot, the old way runs.
+        if [ $mapped = 1 ] && [ -d "$progress" ]; then
             pipe=$progress/pf-video.$$
-            rm -f "$pipe"
+            ready=$progress/pf-ready.$$
+            rm -f "$pipe" "$ready"
             make=/system/bin/mkfifo
             [ -x "$make" ] || make=mkfifo
             "$make" "$pipe" || pipe=
+        fi
+        if [ -n "$pipe" ]; then
+            video_pipe "$pipe" "$progress/$$.info" "$ready" </dev/null >/dev/null 2>"$progress/pf-video.log" &
+            converter=$!
+            waits=0
+            while [ ! -e "$ready" ] && [ $waits -lt 400 ] && kill -0 $converter 2>/dev/null; do
+                sleep 0.05
+                waits=$((waits + 1))
+            done
+            state=
+            [ -e "$ready" ] && read -r state <"$ready"
+            if [ "$state" != ok ]; then
+                kill $converter 2>/dev/null
+                rm -f "$pipe"
+                pipe=
+            fi
+            rm -f "$ready"
         fi
     fi
 
@@ -218,7 +239,6 @@ fi
 [ -d "$progress" ] && set -- -progress "$progress/$$" "$@"
 
 if [ $mode = pipe ]; then
-    video_pipe "$pipe" "$progress/$$.info" </dev/null >/dev/null 2>"$progress/pf-video.log" &
     # Video now comes finished from the pipe; what FFmpeg was told about making it is dropped
     count=$# drop=0 first=1 prev=
     while [ $count -gt 0 ]; do
@@ -232,6 +252,9 @@ if [ $mode = pipe ]; then
         case $prev in
             -codec:v | -codec:v:* | -c:v | -c:v:* | -vcodec) arg=copy ;;
             -map) case $arg in "0:$vindex" | 0:v:0) arg=1:0 ;; esac ;;
+            # The chip can put a keyframe a few frames early, and FFmpeg would then not cut there
+            # but at the next one. The only keyframes are the asked-for ones, so cut at every one.
+            -hls_time) [ $segment -gt 1 ] && arg=$((segment - 1)) ;;
         esac
         case $arg in
             -vf | -filter_complex | -b:v | -b:v:* | -maxrate | -maxrate:v* | -bufsize | -preset | -crf | \

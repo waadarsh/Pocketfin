@@ -20,6 +20,7 @@ import android.view.Surface;
 
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -39,13 +40,12 @@ import java.util.regex.Pattern;
  * from a named pipe as FLV, which carries the timestamps.
  *
  * <p>Run by the FFmpeg launcher with app_process, outside the app's own process, so it may only use
- * the platform. Arguments: input, start time, scale filter, bit rate, segment seconds, output.
- * Without an output it only checks that this phone can do the file, and exits 0 if so.
+ * the platform. Arguments: input, start time, scale filter, bit rate, segment seconds, output pipe,
+ * info file, ready file. The ready file gets "ok" once a first frame is made, else "no".
  */
 public final class VideoPipe {
     /** The decoder's own tone mapping is darker than FFmpeg's; this lifts the mid tones to match. */
     private static final float LIFT = 1.8f;
-    private static final int TRIAL_FRAMES = 8;
     /**
      * Frames the encoder may hold at once. Drawing into a full encoder blocks, and it only empties
      * when this same thread collects its output, so drawing without a limit can stop for good.
@@ -63,18 +63,22 @@ public final class VideoPipe {
             e.printStackTrace();
             code = 1;
         }
-        // FFmpeg waits at the pipe until somebody opens it; an empty one ends it with an error
-        if (code != 0 && args.length > 5 && !pipeOpened) {
-            try {
-                new FileOutputStream(args[5]).close();
-            } catch (IOException e) {
-                System.err.println("Pocketfin video pipe: " + e);
-            }
-        }
+        if (code != 0 && args.length > 7 && !pipeOpened) report(args[7], "no");
         System.exit(code);
     }
 
     private static boolean pipeOpened;
+
+    /** Tells the launch script whether to go on; renamed into place so it is never read half made. */
+    private static void report(String path, String state) {
+        File part = new File(path + ".part");
+        try (OutputStream out = new FileOutputStream(part)) {
+            out.write((state + "\n").getBytes("UTF-8"));
+        } catch (IOException e) {
+            System.err.println("Pocketfin video pipe: " + e);
+        }
+        if (!part.renameTo(new File(path))) System.err.println("Pocketfin video pipe: could not report");
+    }
     private static volatile long lastProgress;
     /** True while writing to the pipe, which blocks for as long as FFmpeg is paused. */
     private static volatile boolean writing;
@@ -166,9 +170,12 @@ public final class VideoPipe {
         String filter = args[2];
         int bitRate = Integer.parseInt(args[3]);
         long segmentUs = Integer.parseInt(args[4]) * 1_000_000L;
-        String output = args.length > 5 ? args[5] : null;
-        String infoFile = args.length > 6 ? args[6] : null;
-        if (output != null) watchParent();
+        String output = args[5];
+        String infoFile = args[6];
+        String ready = args[7];
+        watchParent();
+        lastProgress = System.nanoTime();
+        watchStall();
 
         MediaExtractor extractor = new MediaExtractor();
         extractor.setDataSource(input);
@@ -214,15 +221,12 @@ public final class VideoPipe {
             return 3; // this phone's decoder cannot tone map
         }
         decoder.start();
-        if (infoFile != null) {
-            try (OutputStream info = new FileOutputStream(infoFile, true)) {
-                info.write(("out=" + size[0] + "x" + size[1] + "\n").getBytes("UTF-8"));
-            }
+        try (OutputStream info = new FileOutputStream(infoFile, true)) {
+            info.write(("out=" + size[0] + "x" + size[1] + "\n").getBytes("UTF-8"));
         }
 
-        // Opening the pipe waits for FFmpeg, so it comes after everything that can fail
-        Flv flv = output == null ? null : new Flv(new BufferedOutputStream(new FileOutputStream(output), 1 << 16));
-        pipeOpened = output != null;
+        Flv flv = null;
+        byte[] header = null;
         MediaCodec.BufferInfo buffer = new MediaCodec.BufferInfo();
         boolean fed = false;
         boolean decoded = false;
@@ -232,7 +236,6 @@ public final class VideoPipe {
         long nextKeyUs = startUs + segmentUs;
         long halfFrameUs = 500_000L / Math.max(1, frameRate);
         lastProgress = System.nanoTime();
-        watchStall();
         while (!done) {
             if (!fed) {
                 int i = decoder.dequeueInputBuffer(0);
@@ -283,9 +286,20 @@ public final class VideoPipe {
                     data.get(bytes);
                     boolean config = (buffer.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
                     boolean key = (buffer.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
-                    if (flv != null) {
+                    if (flv == null && config) {
+                        header = bytes;
+                    } else {
+                        // Opening the pipe and writing to it both wait for FFmpeg, however long it takes
                         writing = true;
+                        if (flv == null) {
+                            // The first frame proves the whole chain works
+                            report(ready, "ok");
+                            pipeOpened = true;
+                            flv = new Flv(new BufferedOutputStream(new FileOutputStream(output), 1 << 16));
+                            if (header != null) flv.write(header, true, false, 0);
+                        }
                         flv.write(bytes, config, key, buffer.presentationTimeUs / 1000);
+                        lastProgress = System.nanoTime();
                         writing = false;
                     }
                     if (!config) encoded++;
@@ -294,7 +308,6 @@ public final class VideoPipe {
                 encoder.releaseOutputBuffer(i, false);
                 lastProgress = System.nanoTime();
             }
-            if (output == null && encoded >= TRIAL_FRAMES) return 0;
         }
         if (flv != null) flv.close();
         return encoded > 0 ? 0 : 1;
