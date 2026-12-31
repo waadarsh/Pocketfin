@@ -1027,7 +1027,7 @@ public final class FishbowlActivity extends AppCompatActivity
             String errSummary = (lastErr != null && !lastErr.isEmpty()) ? lastErr : "Installation failed or incomplete.";
             setupUi.setDetail(errSummary + "\nTap Retry setup or Clean reinstall to unpack fresh files.");
             setupUi.setDetailTone(Tone.BAD);
-            setupUi.setDismissVisible(false);
+            setupUi.setDismissVisible(initialized); // a failed reinstall leaves a working runtime
         } else {
             // Active extraction / verification state
             setupUi.setPercent(Math.max(isInitializing ? 5 : 0, pct));

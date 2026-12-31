@@ -31,6 +31,9 @@ public class FishbowlApplication extends TermuxApplication {
         Context context = getApplicationContext();
         Log.i(TAG, "Initializing FishBowl standalone media server application");
 
+        // Before anything can write into the runtime folder
+        JellyfinBootstrapper.recoverInterruptedInstall();
+
         try {
             // Scaffold and ensure core unified external storage paths
             MediaStorageManager.getInstance(context).initializeOnLaunch(context);
