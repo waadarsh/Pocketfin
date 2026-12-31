@@ -22,9 +22,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.termux.R
+import io.github.waadarsh.expressivecharts.ChartSeries
 import io.github.waadarsh.expressivecharts.GaugeChart
+import io.github.waadarsh.expressivecharts.Goal
+import io.github.waadarsh.expressivecharts.LineChart
 import io.github.waadarsh.expressivecharts.RollingNumber
 import io.github.waadarsh.expressivecharts.Sparkline
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
 @Composable
@@ -37,12 +42,13 @@ internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.xs, top = Dimens.s),
         )
-        cards.chunked(2).forEach { pair ->
+        cards.filter { it.live == null }.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                 pair.forEach { VitalTile(it, Modifier.weight(1f)) }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        cards.forEach { card -> card.live?.let { ConversionCard(card, it, Modifier.fillMaxWidth()) } }
     }
 }
 
@@ -105,6 +111,81 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConversionCard(card: VitalCard, live: Conversion, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val slow = !live.ahead && live.speed != null && live.speed < 1f
+    Surface(
+        modifier,
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(iconFor(card.id)),
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimens.vitalGlyph),
+                    tint = scheme.primary,
+                )
+                Text(
+                    card.label,
+                    modifier = Modifier.padding(start = Dimens.s).weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Surface(
+                    color = if (slow) scheme.errorContainer else scheme.secondaryContainer,
+                    contentColor = if (slow) scheme.onErrorContainer else scheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Text(
+                        when {
+                            live.speed == null -> "Starting"
+                            live.ahead -> "Ahead of the player"
+                            slow -> "Will pause to load"
+                            else -> "Keeping up"
+                        },
+                        Modifier.padding(horizontal = Dimens.s, vertical = Dimens.xs),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+            if (live.history.size > 2) {
+                LineChart(
+                    series = listOf(ChartSeries("Speed", live.history)),
+                    xValues = live.history.indices.map { (it - live.history.lastIndex) * SECONDS_PER_SAMPLE },
+                    xFormatter = { if (it > -1f) "now" else "${-it.roundToInt()} s ago" },
+                    showMarkers = false,
+                    valueFormatter = { String.format(Locale.US, "%.1f×", it) },
+                    goal = Goal(1f, "1× real time"),
+                    height = Dimens.chart,
+                )
+            } else {
+                // The chart shows the newest speed itself, in large figures
+                Text(card.value, style = MaterialTheme.typography.headlineMediumEmphasized)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Fact(live.source, "source")
+                Fact(live.output, "sending")
+                Fact(live.celsius?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—", "battery")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(value: String, label: String) {
+    Column {
+        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** How often Home reads the vitals. */
+private const val SECONDS_PER_SAMPLE = 2f
 
 /** The readings that change from moment to moment; their digits roll to the new value. */
 private val ROLLING = setOf("cpu", "memory", "temperature")

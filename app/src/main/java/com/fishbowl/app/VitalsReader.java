@@ -12,7 +12,9 @@ import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
 
+import com.fishbowl.app.ui.Conversion;
 import com.fishbowl.app.ui.VitalCard;
+import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -67,7 +69,8 @@ final class VitalsReader {
         cards.add(network(now));
         int[] t = transcodes();
         cards.add(streams(t[0]));
-        cards.add(videoChip(t[0], t[1], chipSwitchOn));
+        VitalCard chip = videoChip(t[0], t[1], chipSwitchOn);
+        cards.add(t[1] == 0 ? forgetSpeed(chip) : conversion(chip, now));
         return cards;
     }
 
@@ -186,6 +189,149 @@ final class VitalsReader {
         return false;
     }
 
+    /** Kept while the app lives, like the other trends. */
+    private static final List<Float> SPEED_TREND = new ArrayList<>();
+    private static int speedPid = -1;
+    private static long speedOutUs = -1;
+    private static long speedAtMs;
+    private static int restingSamples;
+
+    private static VitalCard forgetSpeed(VitalCard card) {
+        synchronized (SPEED_TREND) {
+            SPEED_TREND.clear();
+            speedPid = -1;
+        }
+        return card;
+    }
+
+    /** The chip card with the speed of the newest conversion on the chip, read from FFmpeg's progress. */
+    private VitalCard conversion(VitalCard card, long now) {
+        int pid = -1;
+        String command = null;
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) return card;
+        for (File entry : entries) {
+            if (!isNumber(entry.getName())) continue;
+            String cmd = read(new File(entry, "cmdline"));
+            int id = Integer.parseInt(entry.getName());
+            if (cmd != null && id > pid && isTranscode(cmd) && usesChip(cmd)) {
+                pid = id;
+                command = cmd;
+            }
+        }
+        File progress = new File(TermuxConstants.TERMUX_PREFIX_DIR, "opt/jellyfin/progress");
+        File report = new File(progress, String.valueOf(pid));
+        if (pid < 0 || !report.isFile()) return card;
+        long outUs = lastOutTime(tail(report));
+        synchronized (SPEED_TREND) {
+            Float speed = SPEED_TREND.isEmpty() ? null : SPEED_TREND.get(SPEED_TREND.size() - 1);
+            if (pid != speedPid) {
+                SPEED_TREND.clear();
+                speed = null;
+                speedPid = pid;
+                speedOutUs = -1;
+                restingSamples = 0;
+            }
+            if (outUs >= 0 && speedOutUs >= 0 && outUs > speedOutUs && now > speedAtMs) {
+                speed = (outUs - speedOutUs) / 1000f / (now - speedAtMs);
+                SPEED_TREND.add(speed);
+                if (SPEED_TREND.size() > TREND_SAMPLES / 2) SPEED_TREND.remove(0);
+                restingSamples = 0;
+            } else if (speedOutUs >= 0) {
+                restingSamples++;
+            }
+            // The first reading counts FFmpeg's start-up, so the speed is taken from the next one on
+            if (outUs > 0) {
+                speedOutUs = outUs;
+                speedAtMs = now;
+            }
+            String info = tail(new File(progress, pid + ".info"));
+            String source = sourceLabel(info);
+            Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int tenths = battery == null ? Integer.MIN_VALUE
+                    : battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            Conversion live = new Conversion(speed, new ArrayList<>(SPEED_TREND), restingSamples >= 3, source,
+                    outputLabel(info, command), tenths == Integer.MIN_VALUE ? null : tenths / 10f);
+            return new VitalCard(card.getId(), card.getLabel(),
+                    speed == null ? "—" : String.format(java.util.Locale.US, "%.1f×", speed),
+                    card.getSub(), card.getProgress(), java.util.Collections.emptyList(), live);
+        }
+    }
+
+    /** The end of a small text file; FFmpeg keeps adding to its progress file while it runs. */
+    private static String tail(File file) {
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r")) {
+            byte[] buffer = new byte[(int) Math.min(2048, in.length())];
+            in.seek(in.length() - buffer.length);
+            in.readFully(buffer);
+            return new String(buffer, StandardCharsets.UTF_8);
+        } catch (IOException | SecurityException e) {
+            return "";
+        }
+    }
+
+    /** The newest finished out_time_us of an FFmpeg -progress report, or -1. */
+    static long lastOutTime(String report) {
+        long last = -1;
+        for (String line : report.split("\n", -1)) {
+            if (!line.startsWith("out_time_us=")) continue;
+            try {
+                last = Long.parseLong(line.substring(12).trim());
+            } catch (NumberFormatException ignored) {
+                // N/A before the first frame
+            }
+        }
+        return last;
+    }
+
+    private static String value(String info, String name) {
+        for (String line : info.split("\n")) {
+            if (line.startsWith(name + "=")) return line.substring(name.length() + 1).trim();
+        }
+        return null;
+    }
+
+    private static int[] size(String text) {
+        if (text == null) return null;
+        String[] parts = text.split("x");
+        try {
+            return new int[] {Integer.parseInt(parts[0]), Integer.parseInt(parts[1])};
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** "4K HDR" and the like, from what the launcher noted about the file. */
+    static String sourceLabel(String info) {
+        int[] s = size(value(info, "source"));
+        if (s == null) return "—";
+        return sizeName(s[0], s[1]) + ("1".equals(value(info, "hdr")) ? " HDR" : "");
+    }
+
+    /** What is being sent: noted by the converter, or worked out from FFmpeg's scale filter. */
+    static String outputLabel(String info, String command) {
+        int[] out = size(value(info, "out"));
+        int[] source = size(value(info, "source"));
+        if (out == null && source != null) {
+            String[] args = command.split("\0");
+            for (int i = 0; i + 1 < args.length; i++) {
+                if (!args[i].equals("-vf")) continue;
+                out = VideoPipe.outputSize(args[i + 1].replace("scale_opencl=w=", "scale=").replace(":h=", ":"),
+                        source[0], source[1]);
+            }
+        }
+        return out == null ? "—" : sizeName(out[0], out[1]);
+    }
+
+    private static String sizeName(int width, int height) {
+        int longer = Math.max(width, height);
+        if (longer >= 3800) return "4K";
+        if (longer >= 2500) return "1440p";
+        if (longer >= 1900) return "1080p";
+        if (longer >= 1200) return "720p";
+        return Math.min(width, height) + "p";
+    }
+
     /** {transcodes, how many of them use the video chip} */
     private int[] transcodes() {
         int total = 0;
@@ -259,7 +405,8 @@ final class VitalsReader {
     }
 
     static boolean usesChip(String cmdline) {
-        return cmdline.contains("_mediacodec");
+        // Converted by VideoPipe, FFmpeg only copies the finished video out of the pipe
+        return cmdline.contains("_mediacodec") || cmdline.contains("/pf-video.");
     }
 
     /** utime plus stime, in clock ticks, from the text of /proc/PID/stat. -1 when it cannot be read. */

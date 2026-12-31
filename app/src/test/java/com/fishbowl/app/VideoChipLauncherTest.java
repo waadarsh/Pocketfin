@@ -37,7 +37,8 @@ public class VideoChipLauncherTest {
         assertTrue(bin.mkdirs());
         File launcher = new File("src/main/programs/libffmpegsh.so");
         Files.copy(launcher.toPath(), new File(bin, "ffmpeg").toPath());
-        write(new File(bin, "ffprobe"), "#!/bin/sh\necho " + format + ",24/1\n");
+        write(new File(bin, "ffprobe"), "#!/bin/sh\nprintf 'index=0\\ncodec_name=" + format
+                + "\\nwidth=3840\\nheight=2160\\nr_frame_rate=24/1\\n'\n");
         write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\necho \"$*\" >> \"${0%/*}/calls\"\n"
                 + (noOpenCl ? "case \"$*\" in *opencl*) exit 1 ;; esac\n" : ""));
         write(new File(root, "use-video-chip"), "");
@@ -68,7 +69,8 @@ public class VideoChipLauncherTest {
         assertTrue(process.waitFor(30, TimeUnit.SECONDS));
         assertEquals(0, process.exitValue());
         List<String> calls = Files.readAllLines(new File(bin, "calls").toPath(), StandardCharsets.UTF_8);
-        return calls.get(calls.size() - 1);
+        // Every conversion also reports its progress for the Home screen, ahead of everything else
+        return calls.get(calls.size() - 1).replaceFirst("^-progress \\S+ ", "");
     }
 
     private static final String RESIZE =
@@ -114,6 +116,53 @@ public class VideoChipLauncherTest {
         String last = transcode("hevc", HDR, true);
         assertTrue(last, last.startsWith("-i in.mkv"));
         assertTrue(last, last.contains(HDR));
+    }
+
+    /** The final FFmpeg arguments for a Jellyfin HLS command, with a stand-in for app_process. */
+    private String piped(int trialExit) throws Exception {
+        File root = folder.newFolder();
+        File bin = new File(root, "bin");
+        assertTrue(bin.mkdirs());
+        Files.copy(new File("src/main/programs/libffmpegsh.so").toPath(), new File(bin, "ffmpeg").toPath());
+        write(new File(bin, "ffprobe"), "#!/bin/sh\nprintf 'index=0\\ncodec_name=hevc\\nwidth=3840\\nheight=2160\\nr_frame_rate=30/1\\n'\n");
+        write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\necho \"$*\" >> \"${0%/*}/calls\"\n");
+        write(new File(root, "use-video-chip"), "");
+        write(new File(root, "video-pipe"), "base.apk\n");
+        File fake = new File(root, "app_process");
+        write(fake, "#!/bin/sh\nexit " + trialExit + "\n");
+        ProcessBuilder run = new ProcessBuilder("sh", bin.getPath().replace('\\', '/') + "/ffmpeg",
+                "-ss", "00:00:06.000", "-i", "in.mkv", "-map", "0:0", "-map", "0:1", "-codec:v:0", "libx264",
+                "-b:v", "2000000", "-maxrate", "2000000", "-bufsize", "4000000", "-force_key_frames:0",
+                "expr:gte(t,n_forced*3)", "-vf", HDR, "-codec:a:0", "copy", "-copyts", "-f", "hls", "out.m3u8");
+        run.environment().put("APP_PROCESS", fake.getAbsolutePath().replace('\\', '/'));
+        run.redirectErrorStream(true);
+        Process process;
+        try {
+            process = run.start();
+        } catch (IOException noShell) {
+            Assume.assumeNoException(noShell);
+            return "";
+        }
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+        assertEquals(0, process.exitValue());
+        List<String> calls = Files.readAllLines(new File(bin, "calls").toPath(), StandardCharsets.UTF_8);
+        return calls.get(calls.size() - 1);
+    }
+
+    @Test
+    public void takesHdrVideoFromThePipeAndLeavesTheRestToFfmpeg() throws Exception {
+        String last = piped(0);
+        assertTrue(last, last.contains("-ss 00:00:06.000 -i in.mkv -probesize 32768 -analyzeduration 0 "
+                + "-thread_queue_size 512 -f flv -i "));
+        assertTrue(last, last.contains("-map 1:0 -map 0:1 -codec:v:0 copy -codec:a:0 copy -copyts -f hls out.m3u8"));
+        assertTrue(last, !last.contains("tonemap") && !last.contains("2000000") && !last.contains("n_forced"));
+    }
+
+    @Test
+    public void keepsTheOldWayWhereThePipeCannotTakeTheFile() throws Exception {
+        String last = piped(3);
+        assertTrue(last, !last.contains("-f flv"));
+        assertTrue(last, last.contains("scale_opencl") && last.contains("h264_mediacodec"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.fishbowl.app;
 
 import android.content.Context;
+import android.os.Build;
 import android.system.Os;
 import android.util.Log;
 
@@ -8,6 +9,7 @@ import com.termux.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
@@ -59,6 +61,25 @@ public final class VideoChip {
         Linker linker = (target, link) -> Os.symlink(target, link.getAbsolutePath());
         deploy(TermuxConstants.TERMUX_PREFIX_DIR, new File("/system/lib64"), linker);
         copyGpuDriver(TermuxConstants.TERMUX_PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"));
+        // Decoder tone mapping arrived with Android 12
+        notePipe(TermuxConstants.TERMUX_PREFIX_DIR,
+                Build.VERSION.SDK_INT >= 31 ? context.getApplicationInfo().sourceDir : null);
+    }
+
+    /**
+     * Tells the launcher where the app's own code is, so it can run {@link VideoPipe} from it. The
+     * path changes with every update, so it is written again at each deploy.
+     */
+    static void notePipe(File prefixDir, String apk) {
+        File root = new File(prefixDir, "opt/jellyfin");
+        if (!new File(root, "lib").isDirectory()) return;
+        File note = new File(root, "video-pipe");
+        try {
+            if (apk == null) Files.deleteIfExists(note.toPath());
+            else Files.write(note.toPath(), (apk + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "HDR conversion on the chips not set up: " + e.getMessage());
+        }
     }
 
     /** Cheap when already done. */

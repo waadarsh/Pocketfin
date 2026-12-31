@@ -95,4 +95,19 @@ data class VitalCard @JvmOverloads constructor(
     val progress: Float?,
     /** Recent readings from 0 to 1, oldest first, drawn as a line under the value. */
     val trend: List<Float> = emptyList(),
+    /** Set while a video is being converted; the card then spans the screen and draws the speed. */
+    val live: Conversion? = null,
+)
+
+/**
+ * A running conversion. speed is null until two readings have been taken, and 1 means just as fast
+ * as the video plays. ahead means FFmpeg is resting because it is far enough in front of the player.
+ */
+data class Conversion(
+    val speed: Float?,
+    val history: List<Float>,
+    val ahead: Boolean,
+    val source: String,
+    val output: String,
+    val celsius: Float?,
 )

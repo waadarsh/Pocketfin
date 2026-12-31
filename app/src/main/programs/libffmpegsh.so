@@ -41,17 +41,38 @@ chip=0
 [ -e "$root/use-video-chip" ] && chip=1
 [ $v4l2 = 1 ] || { [ $software = 1 ] && [ $chip = 1 ]; } || exec "$real" "$@"
 
+progress=$root/progress
+if [ $((v4l2 + software)) -gt 0 ] && { [ -d "$progress" ] || mkdir -p "$progress" 2>/dev/null; }; then
+    for old in "$progress"/[0-9]* "$progress"/pf-video.[0-9]*; do
+        id=${old##*/}
+        id=${id#pf-video.}
+        id=${id%.info}
+        case $id in *[!0-9]*) continue ;; esac
+        [ -d "/proc/$id" ] || rm -f "$old"
+    done
+else
+    progress=
+fi
+
 mode=software decoder= rate= gop= gpu= scaler=cpu hdr=0
 gpu_init="-init_hw_device opencl=ocl -filter_hw_device ocl"
 # The phone's own OpenCL driver, seen only by the runs that resize on the graphics chip
 gpu_libs=$root/gpulib:$LD_LIBRARY_PATH
 if [ $chip = 1 ]; then
-    # Codec name and frame rate of the video stream, as "hevc,24000/1001"
-    probe=$("$here/ffprobe" -v error -select_streams v:0 -show_entries stream=codec_name,r_frame_rate \
-        -of csv=p=0 "$input" </dev/null 2>/dev/null)
-    # First line only, using the shell itself: Android will not run head from the app's storage
-    probe=${probe%%'
-'*}
+    # The video stream's codec, size, place in the file and frame rate, one name=value per line
+    facts=$("$here/ffprobe" -v error -select_streams v:0 \
+        -show_entries stream=index,codec_name,width,height,r_frame_rate \
+        -of default=nw=1 "$input" </dev/null 2>/dev/null)
+    codec= fraction= width= height= vindex=
+    for fact in $facts; do
+        case $fact in
+            codec_name=*) codec=${fact#*=} ;;
+            r_frame_rate=*) [ -z "$fraction" ] && fraction=${fact#*=} ;;
+            width=*) width=${fact#*=} ;;
+            height=*) height=${fact#*=} ;;
+            index=*) vindex=${fact#*=} ;;
+        esac
+    done
 
     # Processor tone mapping needs the software decoder's frames. The graphics chip can tone map
     # HDR10 from the chip decoder, so Jellyfin's plain HEVC form of it is handled further down.
@@ -61,13 +82,13 @@ if [ $chip = 1 ]; then
         *smpte2084*",scale="*",tonemapx="*":format=yuv420p")
             case ${filter##*",tonemapx="} in
                 *,*) ;;
-                *) [ "${probe%%,*}" = hevc ] && decoder=hevc_mediacodec hdr=1 ;;
+                *) [ "$codec" = hevc ] && decoder=hevc_mediacodec hdr=1 ;;
             esac
             ;;
         *tonemap*) ;;
         *)
-            case ${probe%%,*} in
-                h264 | hevc | vp9 | av1) decoder=${probe%%,*}_mediacodec ;;
+            case $codec in
+                h264 | hevc | vp9 | av1) decoder=${codec}_mediacodec ;;
             esac
             ;;
     esac
@@ -76,7 +97,6 @@ if [ $chip = 1 ]; then
     # 23.976 fps source is raised to 24 to keep every segment exactly as long as Jellyfin expects
     rate=
     gop=
-    fraction=${probe#*,}
     num=${fraction%/*}
     den=${fraction#*/}
     case "$num$den" in
@@ -139,8 +159,47 @@ if [ $chip = 1 ]; then
         try "$gpu_init -c:v $decoder"
     )
 
+    # HDR with nothing copied between the chips: Pocketfin's own converter hands FFmpeg finished
+    # H.264 through a named pipe. The app writes video-pipe only on Android 12 and up.
+    pipe=
+    if [ $hdr = 1 ] && [ $encoder = h264_mediacodec ] && [ -f "$root/video-pipe" ] && [ -n "$vindex" ]; then
+        read -r apk <"$root/video-pipe"
+        start= prev= mapped=0
+        for arg in "$@"; do
+            case $prev in
+                -ss) start=$arg ;;
+                -map) case $arg in "0:$vindex" | 0:v:0) mapped=1 ;; esac ;;
+            esac
+            [ "$arg" = -i ] && break
+            prev=$arg
+        done
+        for arg in "$@"; do
+            [ "$prev" = -map ] && case $arg in "0:$vindex" | 0:v:0) mapped=1 ;; esac
+            prev=$arg
+        done
+        rate_wanted=${bitrate:-${maxrate:-4000000}}
+        case $rate_wanted in *[!0-9]*) rate_wanted=4000000 ;; esac
+        # Takes the place of the shell that calls it, so that its parent is this script's process,
+        # soon FFmpeg, and it can tell when that ends. Android's own program must not be given the
+        # bundle's libraries.
+        video_pipe() {
+            export LD_LIBRARY_PATH= LD_PRELOAD= CLASSPATH="$apk"
+            exec "${APP_PROCESS:-/system/bin/app_process}" / com.fishbowl.app.VideoPipe \
+                "$input" "$start" "$filter" $rate_wanted $segment "$@"
+        }
+        if [ $mapped = 1 ] && (video_pipe) </dev/null >/dev/null; then
+            pipe=$progress/pf-video.$$
+            rm -f "$pipe"
+            make=/system/bin/mkfifo
+            [ -x "$make" ] || make=mkfifo
+            "$make" "$pipe" || pipe=
+        fi
+    fi
+
     mode=software
-    if [ -n "$decoder" ] && [ -n "$gpu" ] && try_gpu; then
+    if [ -n "$pipe" ]; then
+        mode=pipe
+    elif [ -n "$decoder" ] && [ -n "$gpu" ] && try_gpu; then
         mode=both scaler=gpu
     elif [ -n "$decoder" ] && [ $hdr = 0 ] && try "-c:v $decoder"; then
         mode=both
@@ -150,6 +209,47 @@ if [ $chip = 1 ]; then
     # HDR the graphics chip could not take keeps the software decoder
     [ $hdr = 1 ] && [ $scaler = cpu ] && decoder=
     echo "Fishbowl: video chip mode=$mode decoder=${decoder:-none} resize=$scaler" >&2
+    if [ -n "$width" ] && [ -d "$progress" ]; then
+        printf 'source=%sx%s\nhdr=%s\n' "$width" "$height" $hdr >"$progress/$$.info"
+    fi
+fi
+
+# How far the conversion has got, for the graph on Pocketfin's Home screen
+[ -d "$progress" ] && set -- -progress "$progress/$$" "$@"
+
+if [ $mode = pipe ]; then
+    video_pipe "$pipe" "$progress/$$.info" </dev/null >/dev/null 2>"$progress/pf-video.log" &
+    # Video now comes finished from the pipe; what FFmpeg was told about making it is dropped
+    count=$# drop=0 first=1 prev=
+    while [ $count -gt 0 ]; do
+        arg=$1
+        shift
+        count=$((count - 1))
+        if [ $drop = 1 ]; then
+            drop=0 prev=$arg
+            continue
+        fi
+        case $prev in
+            -codec:v | -codec:v:* | -c:v | -c:v:* | -vcodec) arg=copy ;;
+            -map) case $arg in "0:$vindex" | 0:v:0) arg=1:0 ;; esac ;;
+        esac
+        case $arg in
+            -vf | -filter_complex | -b:v | -b:v:* | -maxrate | -maxrate:v* | -bufsize | -preset | -crf | \
+                -force_key_frames | -force_key_frames:* | -g | -g:v | -g:v:* | -keyint_min | -keyint_min:* | \
+                -profile:v | -profile:v:* | -level | -sc_threshold | -sc_threshold:* | -tune | -r | -r:v* | \
+                -x264opts | -x264opts:* | -x264-params | -x264-params:*)
+                drop=1 prev=$arg
+                continue
+                ;;
+        esac
+        set -- "$@" "$arg"
+        if [ "$prev" = -i ] && [ $first = 1 ]; then
+            set -- "$@" -probesize 32768 -analyzeduration 0 -thread_queue_size 512 -f flv -i "$pipe"
+            first=0
+        fi
+        prev=$arg
+    done
+    exec "$real" "$@"
 fi
 
 # Rebuild the argument list in place: every argument is shifted off the front and appended again

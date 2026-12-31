@@ -66,6 +66,13 @@ public class VitalsReaderTest {
 
         Assert.assertTrue(VitalsReader.usesChip(ffmpeg.replace("-f\0hls", "-c:v\0h264_mediacodec\0-f\0hls")));
         Assert.assertFalse(VitalsReader.usesChip(ffmpeg));
+        Assert.assertTrue(VitalsReader.usesChip(ffmpeg + "\0-i\0/x/progress/pf-video.12"));
+        Assert.assertEquals(6_000_000, VitalsReader.lastOutTime("out_time_us=N/A\nout_time_us=6000000\n"));
+        String info = "source=3840x2160\nhdr=1\n";
+        Assert.assertEquals("4K HDR", VitalsReader.sourceLabel(info));
+        Assert.assertEquals("720p", VitalsReader.outputLabel(info, "ffmpeg\0-vf\0"
+                + "scale_opencl=w=trunc(min(max(iw\\,ih*a)\\,1280)/2)*2:h=trunc(ow/a/2)*2:format=p010\0x"));
+        Assert.assertEquals("480p", VitalsReader.outputLabel(info + "out=854x480\n", ""));
     }
 
     @Test
