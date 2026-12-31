@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.core.content.pm.PackageInfoCompat
+import com.fishbowl.app.services.ApiKeyRedactor
 import com.fishbowl.app.ui.ButtonKind
 import com.fishbowl.app.ui.PocketfinDialog
 import com.fishbowl.app.ui.Tone
@@ -110,7 +111,7 @@ object BugReportHelper {
         }
 
         val logs = if (!logExcerpt.isNullOrBlank()) {
-            "```text\n${logExcerpt.trim()}\n```"
+            "```text\n${ApiKeyRedactor.redact(logExcerpt.trim())}\n```"
         } else {
             "Attach if available."
         }

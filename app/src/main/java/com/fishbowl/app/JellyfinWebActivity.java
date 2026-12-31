@@ -1,5 +1,6 @@
 package com.fishbowl.app;
 
+import com.fishbowl.app.services.ApiKeyRedactor;
 import com.fishbowl.app.ui.WebUi;
 import com.fishbowl.app.ui.WebViews;
 import android.annotation.SuppressLint;
@@ -145,8 +146,8 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("JellyfinWebJS", message.message() + " -- From line "
-                            + message.lineNumber() + " of " + message.sourceId());
+                    Log.d("JellyfinWebJS", ApiKeyRedactor.redact(message.message() + " -- From line "
+                            + message.lineNumber() + " of " + message.sourceId()));
                 }
                 return true;
             }
@@ -223,7 +224,8 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
                                 cleanBuilder.appendQueryParameter(paramName, "[REDACTED]");
                             }
                         }
-                        String sanitizedUrl = cleanBuilder.build().toString();
+                        // Also catches Jellyfin's "ApiKey" spelling, which the names above miss
+                        String sanitizedUrl = ApiKeyRedactor.redact(cleanBuilder.build().toString());
 
                         String actionType = "OTHER_MEDIA_REQ";
                         if (urlPath.contains("/PlaybackInfo")) actionType = "PLAYBACK_INFO";

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.StatFs;
 import android.util.Log;
 
+import com.fishbowl.app.services.ApiKeyRedactor;
 import com.termux.BuildConfig;
 import com.termux.shared.termux.TermuxConstants;
 
@@ -1041,7 +1042,7 @@ public class JellyfinController {
                     final String logLine = line;
                     synchronized (JellyfinController.this) { appendLogLocked(logLine); }
                     if (BuildConfig.DEBUG) {
-                        Log.d("JellyfinOut", logLine);
+                        Log.d("JellyfinOut", ApiKeyRedactor.redact(logLine));
                     }
                 }
             } catch (Exception e) {
@@ -1455,7 +1456,7 @@ public class JellyfinController {
             raf.seek(start);
             byte[] bytes = new byte[(int) (len - start)];
             raf.readFully(bytes);
-            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            return ApiKeyRedactor.redact(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
         } catch (Throwable e) {
             return "Error reading disk log: " + e.getMessage();
         }
@@ -1488,6 +1489,8 @@ public class JellyfinController {
     }
 
     private void appendLogLocked(String message) {
+        // Everything shown, copied or sent from the log comes from here
+        message = ApiKeyRedactor.redact(message);
         Log.i(TAG, message);
         String ts = sdf.format(new Date());
         String entry = ts + "  " + message;
