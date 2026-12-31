@@ -1,6 +1,5 @@
 package com.fishbowl.app.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,7 +67,7 @@ private fun Fold(
         modifier.fillMaxWidth()
             .clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open }
             .padding(horizontal = if (inset) Dimens.m else Dimens.xs, vertical = Dimens.s)
-            .animateContentSize(),
+            .animateSizeInPlace(),
         verticalArrangement = Arrangement.spacedBy(Dimens.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

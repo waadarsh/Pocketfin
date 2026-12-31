@@ -1,5 +1,6 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.runtime.movableContentOf
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.horizontalScroll
@@ -29,15 +30,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -88,10 +85,7 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
     val typing = WindowInsets.isImeVisible
     Surface(modifier.fillMaxSize()) {
         Box(
-            Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .statusBarsPadding()
-                .imePadding(),
+            Modifier.pageInsets().imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             val context = LocalContext.current
@@ -104,41 +98,79 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                 value = withContext(Dispatchers.Default) { LogTools.filter(source, ui.filter, ui.query) }
                 ui.shown = value.lines
             }
-            BoxWithConstraints(Modifier.widthIn(max = Dimens.contentMax).fillMaxSize()) {
-            // A short window scrolls as a whole, so the log never gets squeezed away
-            val short = !typing && maxHeight < 600.dp
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(Dimens.l),
-                verticalArrangement = Arrangement.spacedBy(Dimens.m),
-            ) {
-                if (!typing) {
-                    Column {
-                        Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
-                        Text(
-                            "Live server log and errors",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            BoxWithConstraints(Modifier.widthIn(max = Dimens.contentWide).fillMaxSize()) {
+                // A wide window that is short, or very wide, puts the log beside its controls
+                val beside = maxWidth >= Dimens.twoPanesFrom &&
+                    (maxHeight < Dimens.shortWindow || maxWidth >= Dimens.logBesideFrom)
+                // A short window scrolls as a whole, so the log never gets squeezed away
+                val short = !beside && !typing && maxHeight < Dimens.shortWindow
+                // Movable, so that the search keeps its cursor and the log its place when the window turns
+                val controls = remember(ui, actions) {
+                    movableContentOf { typing: Boolean, result: LogResult ->
+                        if (!typing) {
+                            Column {
+                                Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
+                                Text(
+                                    "Live server log and errors",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Summary(ui.errors, ui.warnings)
+                        }
+                        Filters(ui.filter, actions)
+                        SearchField(ui, result)
+                        if (!typing) LogActions(ui, actions)
                     }
-                    Summary(ui.errors, ui.warnings)
                 }
-                Filters(ui.filter, actions)
-                SearchField(ui, result)
-                if (!typing) LogActions(ui, actions)
-                LogCard(ui, result.lines, dark, if (short) Modifier.height(280.dp) else Modifier.weight(1f))
-                Text(
-                    ui.status.ifEmpty {
-                        "${result.lines.size} lines (${ui.filter.label}) \u2022 " +
-                            if (ui.autoScroll) "Following newest" else "Paused"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!typing) BarClearance()
-            }
+                val logCard = remember(ui, dark) {
+                    movableContentOf { lines: List<LogLine>, place: Modifier -> LogCard(ui, lines, dark, place) }
+                }
+                val controlsScroll = rememberScrollState()
+                val status: @Composable () -> Unit = {
+                    Text(
+                        ui.status.ifEmpty {
+                            "${result.lines.size} lines (${ui.filter.label}) \u2022 " +
+                                if (ui.autoScroll) "Following newest" else "Paused"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!typing) BarClearance()
+                }
+                if (beside) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(controlsScroll)
+                                .padding(start = Dimens.l, top = Dimens.l, bottom = Dimens.l),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.m),
+                        ) {
+                            controls(typing, result)
+                            if (!typing) BarClearance()
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().padding(top = Dimens.l, end = Dimens.l, bottom = Dimens.s),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.s),
+                        ) {
+                            logCard(result.lines, Modifier.weight(1f))
+                            status()
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .widthIn(max = Dimens.contentMax)
+                            .fillMaxSize()
+                            .then(if (short) Modifier.verticalScroll(controlsScroll) else Modifier)
+                            .padding(Dimens.l),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.m),
+                    ) {
+                        controls(typing, result)
+                        logCard(result.lines, if (short) Modifier.height(Dimens.shortLog) else Modifier.weight(1f))
+                        status()
+                    }
+                }
             }
         }
     }

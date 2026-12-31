@@ -1,11 +1,10 @@
 package com.fishbowl.app.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,23 +30,18 @@ import io.github.waadarsh.expressivecharts.Sparkline
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Phone and server vitals as a two-column grid of tonal cards. Hidden until the first reading. */
+/** Phone and server vitals as a grid of tonal cards, as many across as fit. Hidden until the first reading. */
 @Composable
 internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier, title: String = "Vitals") {
     if (cards.isEmpty()) return
-    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+    Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.xs, top = Dimens.s),
         )
-        cards.filter { it.live == null }.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                pair.forEach { VitalTile(it, Modifier.weight(1f)) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+        CardGrid(Dimens.tileMin) { cards.filter { it.live == null }.forEach { VitalTile(it) } }
         cards.forEach { card -> card.live?.let { ConversionCard(card, it, Modifier.fillMaxWidth()) } }
     }
 }
@@ -93,7 +87,7 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = Dimens.s),
                     style = MaterialTheme.typography.labelLarge,
                     color = scheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -105,7 +99,7 @@ private fun VitalTile(card: VitalCard, modifier: Modifier = Modifier) {
                 card.sub,
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -124,18 +118,26 @@ private fun ConversionCard(card: VitalCard, live: Conversion, modifier: Modifier
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(iconFor(card.id)),
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.vitalGlyph),
-                    tint = scheme.primary,
-                )
-                Text(
-                    card.label,
-                    modifier = Modifier.padding(start = Dimens.s).weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            // In a narrow card or with large text the state drops to its own line
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(iconFor(card.id)),
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.vitalGlyph),
+                        tint = scheme.primary,
+                    )
+                    Text(
+                        card.label,
+                        modifier = Modifier.padding(start = Dimens.s),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
                 Surface(
                     color = if (slow) scheme.errorContainer else scheme.secondaryContainer,
                     contentColor = if (slow) scheme.onErrorContainer else scheme.onSecondaryContainer,
@@ -167,7 +169,11 @@ private fun ConversionCard(card: VitalCard, live: Conversion, modifier: Modifier
                 // The chart shows the newest speed itself, in large figures
                 Text(card.value, style = MaterialTheme.typography.headlineMediumEmphasized)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+            ) {
                 Fact(live.source, "source")
                 Fact(live.output, "sending")
                 Fact(live.celsius?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—", "battery")

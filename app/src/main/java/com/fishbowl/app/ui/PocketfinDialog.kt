@@ -1,5 +1,7 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.SliderDefaults
 import android.content.Context
@@ -295,9 +297,16 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
             }
         }
         dialog.show()
+        size()
+    }
+
+    /** A share of the screen's width, and no wider than its column of text gets. */
+    private fun size() {
+        val metrics = dialog.context.resources.displayMetrics
+        val widest = ((Dimens.contentMax + Dimens.xl * 2).value * metrics.density).toInt()
         dialog.window?.setLayout(
             if (fullScreen) ViewGroup.LayoutParams.MATCH_PARENT
-            else (context.resources.displayMetrics.widthPixels * DIALOG_WIDTH).toInt(),
+            else minOf((metrics.widthPixels * DIALOG_WIDTH).toInt(), widest),
             if (fullScreen) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
         )
     }
@@ -305,6 +314,9 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun DialogContent(modifier: Modifier = Modifier) {
+        // The window stays as the screen turns, so its width is set again
+        val configuration = LocalConfiguration.current
+        LaunchedEffect(configuration) { size() }
         Surface(
             if (fullScreen) modifier.fillMaxSize() else modifier.fillMaxWidth(),
             color = if (fullScreen) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh,

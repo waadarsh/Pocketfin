@@ -1,32 +1,24 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import android.content.Context
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -67,7 +59,6 @@ import io.github.waadarsh.expressivecharts.DataTable
 import io.github.waadarsh.expressivecharts.EventTimeline
 import io.github.waadarsh.expressivecharts.HorizontalBarChart
 import io.github.waadarsh.expressivecharts.Stat
-import io.github.waadarsh.expressivecharts.StatGroup
 import io.github.waadarsh.expressivecharts.Status
 import io.github.waadarsh.expressivecharts.StatusRow
 import io.github.waadarsh.expressivecharts.TableColumn
@@ -94,25 +85,25 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
     Surface(modifier.fillMaxSize()) {
         Box {
             if (ui.stage != AdminStage.READY) {
-                Page(actions) { Gate(ui.stage, actions) }
+                Page(actions, wide = false) { Gate(ui.stage, actions) }
             } else {
                 FrostSource {
                     PageSwitch(ui.page, { it.ordinal }, back = back, tabs = true) { page ->
-                        Page(actions) {
+                        val scroll = rememberScrollState()
+                        Page(actions, panes = page == AdminPage.DASHBOARD, scroll = scroll) { twoPanes ->
                             when (page) {
-                                AdminPage.DASHBOARD -> Dashboard(ui, actions)
+                                AdminPage.DASHBOARD -> Dashboard(ui, actions, twoPanes, scroll)
                                 AdminPage.LIBRARIES -> Libraries(ui, actions)
                                 AdminPage.USERS -> Users(ui, actions)
                             }
-                            BarClearance()
+                            if (!(twoPanes && page == AdminPage.DASHBOARD)) BarClearance()
                         }
                     }
                 }
-                PillBar(
+                DestinationBar(
                     AdminPage.entries.map { Triple(it.ordinal, iconOf(it), it.title) },
                     ui.page.ordinal,
                     { actions.openPage(AdminPage.entries[it]) },
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.s),
                 )
             }
         }
@@ -127,22 +118,17 @@ private fun iconOf(page: AdminPage): Int = when (page) {
 
 /** A page under its title, scrolling as the other screens of the app do. */
 @Composable
-private fun Page(actions: AdminActions, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(
-        modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
-            verticalArrangement = Arrangement.spacedBy(Dimens.s),
-        ) {
-            PageTitle("Your server") { actions.close() }
-            content()
-        }
+private fun Page(
+    actions: AdminActions,
+    modifier: Modifier = Modifier,
+    wide: Boolean = true,
+    panes: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.(twoPanes: Boolean) -> Unit,
+) {
+    ScrollPage(modifier, wide, panes, scroll) { twoPanes ->
+        PageTitle("Your server") { actions.close() }
+        content(twoPanes)
     }
 }
 
@@ -229,44 +215,73 @@ private fun Modifier.underRow() = fillMaxWidth().padding(start = Dimens.l, end =
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions) {
-    // A part that could not be read keeps no placeholder; the status line says why it is missing
-    val waiting = !ui.unread
-    ServerState(ui)
-    ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
-    Glance(ui, waiting)
+private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: Boolean, scroll: ScrollState) {
+    // Movable, so that turning the phone moves the cards and charts without starting them again
+    val now = remember(ui, actions) {
+        movableContentOf {
+            // A part that could not be read keeps no placeholder; the status line says why it is missing
+            val waiting = !ui.unread
+            ServerState(ui)
+            ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
+            Glance(ui, waiting)
 
-    Heading("Tasks")
-    val jobs = ui.jobs
-    if (jobs == null) {
-        Placeholder(waiting, Dimens.skeletonRow)
+            Heading("Tasks")
+            val jobs = ui.jobs
+            if (jobs == null) {
+                Placeholder(waiting, Dimens.skeletonRow)
+            } else {
+                Tasks(jobs, actions)
+            }
+        }
+    }
+    val library = remember(ui) {
+        movableContentOf {
+            val waiting = !ui.unread
+            LibraryStats(ui.counts, ui.plays, waiting)
+            ui.plays?.let { Plays(it) } ?: ChartPlaceholder(waiting, "Plays in the last 30 days")
+            ui.formats?.let { Formats(it) } ?: ChartPlaceholder(waiting, "Resolution")
+            val disks = ui.disks
+            if (disks == null) {
+                ChartPlaceholder(waiting, "Storage")
+            } else if (disks.isNotEmpty()) {
+                Storage(disks)
+            }
+        }
+    }
+    val history = remember(ui) {
+        movableContentOf {
+            val waiting = !ui.unread
+            if (ui.recent.isNotEmpty()) {
+                Heading("Recently added")
+                Group { ui.recent.forEach { SettingRow(it, null) } }
+            }
+            ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
+                Heading("Users")
+                Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
+            }
+            val log = ui.log
+            if (log == null) {
+                Heading("Activity")
+                repeat(3) { Placeholder(waiting, Dimens.skeletonRow) }
+            } else {
+                Activity(log)
+            }
+        }
+    }
+    // Side by side, what is going on stays on the left and what the libraries hold goes right
+    if (twoPanes) {
+        Panes(
+            firstScroll = scroll,
+            first = {
+                now()
+                history()
+            },
+            second = { library() },
+        )
     } else {
-        Tasks(jobs, actions)
-    }
-
-    LibraryStats(ui.counts, ui.plays, waiting)
-    ui.plays?.let { Plays(it) } ?: ChartPlaceholder(waiting, "Plays in the last 30 days")
-    ui.formats?.let { Formats(it) } ?: ChartPlaceholder(waiting, "Resolution")
-    val disks = ui.disks
-    if (disks == null) {
-        ChartPlaceholder(waiting, "Storage")
-    } else if (disks.isNotEmpty()) {
-        Storage(disks)
-    }
-    if (ui.recent.isNotEmpty()) {
-        Heading("Recently added")
-        Group { ui.recent.forEach { SettingRow(it, null) } }
-    }
-    ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
-        Heading("Users")
-        Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
-    }
-    val log = ui.log
-    if (log == null) {
-        Heading("Activity")
-        repeat(3) { Placeholder(waiting, Dimens.skeletonRow) }
-    } else {
-        Activity(log)
+        now()
+        library()
+        history()
     }
 }
 
@@ -314,10 +329,8 @@ private fun Glance(ui: AdminUi, waiting: Boolean, modifier: Modifier = Modifier)
     } else if (waiting) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
             Heading("At a glance")
-            repeat(2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                    repeat(2) { Placeholder(true, Dimens.skeletonTile, Modifier.weight(1f)) }
-                }
+            CardGrid(Dimens.tileMin, level = false) {
+                repeat(4) { Placeholder(true, Dimens.skeletonTile) }
             }
         }
     }
@@ -326,7 +339,7 @@ private fun Glance(ui: AdminUi, waiting: Boolean, modifier: Modifier = Modifier)
 @Composable
 private fun Tasks(jobs: List<JobRow>, actions: AdminActions, modifier: Modifier = Modifier) {
     var allTasks by rememberSaveable { mutableStateOf(false) }
-    Group(modifier.animateContentSize()) {
+    Group(modifier.animateSizeInPlace()) {
         jobs.filter { it.running }.forEach { Job(it, actions) }
         if (jobs.none { it.running }) SettingRow("No task is running", null)
         AnimatedVisibility(allTasks) {
@@ -369,7 +382,7 @@ private fun glance(
 @Composable
 private fun NowPlaying(playing: List<PlayingRow>, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+    Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         if (playing.isEmpty()) {
             SectionCard {
                 CardHeader("Nothing is playing", "What is being watched shows here.", badge = {
@@ -412,7 +425,7 @@ private fun LibraryStats(counts: List<CountRow>?, plays: PlaysChart?, waiting: B
     if (stats.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Heading("In your libraries")
-        StatGroup(stats)
+        StatGrid(stats)
     }
 }
 
@@ -502,7 +515,7 @@ private fun Storage(disks: List<DiskRow>, modifier: Modifier = Modifier) {
 @Composable
 private fun Activity(log: List<LogRow>, modifier: Modifier = Modifier) {
     var all by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+    Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Heading("Activity")
         SectionCard {
             if (log.isEmpty()) Muted("Nothing has happened yet.")
@@ -560,12 +573,13 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
     if (ui.libraries.isEmpty()) {
         SectionCard { Text("No libraries yet. Add one and pick the folder that holds its files.") }
     }
-    ui.libraries.forEach { LibraryCard(it, actions) }
+    // A library card holds rows of its own, so the grid takes each at its own height
+    CardGrid(Dimens.cardMin, level = false) { ui.libraries.forEach { LibraryCard(it, actions) } }
 }
 
 @Composable
 private fun LibraryCard(library: LibraryRow, actions: AdminActions, modifier: Modifier = Modifier) {
-    SectionCard(modifier.animateContentSize()) {
+    SectionCard(modifier.animateSizeInPlace()) {
         val count = library.folders.size
         CardHeader(
             library.name,
@@ -694,19 +708,21 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
         modifier = Modifier.fillMaxWidth().heightIn(min = Dimens.button),
     ) { Text("Add user") }
     ui.quickConnect?.let { QuickConnectCard(it, ui.users, actions) }
-    ui.users.forEach { user ->
-        SectionCard {
-            CardHeader(user.name, user.detail, badge = {
-                Text(user.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized)
-            })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                FilledTonalButton(onClick = { actions.userLibraries(user.id) }) { Text("Libraries") }
-                OutlinedButton(onClick = { actions.userPassword(user.id) }) { Text("Password") }
-                if (user.canDelete) {
-                    TextButton(
-                        onClick = { actions.deleteUser(user.id) },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Delete") }
+    CardGrid(Dimens.cardMin, level = false) {
+        ui.users.forEach { user ->
+            SectionCard {
+                CardHeader(user.name, user.detail, badge = {
+                    Text(user.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized)
+                })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                    FilledTonalButton(onClick = { actions.userLibraries(user.id) }) { Text("Libraries") }
+                    OutlinedButton(onClick = { actions.userPassword(user.id) }) { Text("Password") }
+                    if (user.canDelete) {
+                        TextButton(
+                            onClick = { actions.deleteUser(user.id) },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text("Delete") }
+                    }
                 }
             }
         }

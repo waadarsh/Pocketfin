@@ -1,6 +1,13 @@
 package com.fishbowl.app.ui
 
-import androidx.compose.ui.util.lerp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.unit.toSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
@@ -40,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,8 +65,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -115,9 +119,9 @@ object HomeViews {
 
 /**
  * The destinations in a pill, with Open Jellyfin in a round button beside it. It floats over
- * the page, which scrolls underneath.
+ * the page, which scrolls underneath. In a wide window the pill stands at the side instead, with
+ * the button under it, so the view holding this covers the whole window.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
     if (!ui.navVisible) return
@@ -126,37 +130,89 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
         Triple(2, R.drawable.ic_activity, "Activity"),
         Triple(3, R.drawable.ic_settings, "Settings"),
     )
-    val scheme = MaterialTheme.colorScheme
-    val bar = barSize()
-    Row(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(Dimens.s),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PillBar(items, ui.tab, actions::selectTab, Modifier.weight(1f, fill = false))
-        // Dimmed while the server is not ready; a tap then goes Home, where Start is
-        val ready = ui.openVisible && ui.openReady
-        Surface(
-            onClick = { if (ready) actions.openJellyfin() else actions.selectTab(0) },
-            shape = CircleShape,
-            color = if (ready) scheme.primary else scheme.surfaceContainerHighest,
-            contentColor = if (ready) scheme.onPrimary else scheme.outline,
-            shadowElevation = Dimens.barShadow,
+    DestinationBar(items, ui.tab, actions::selectTab, modifier) { OpenButton(ui, actions) }
+}
+
+/**
+ * The pill along the bottom, or up the start side where [useRail] says so. Touches beside it fall
+ * through to the page: nothing else here takes them.
+ */
+@Composable
+internal fun DestinationBar(
+    items: List<Triple<Int, Int, String>>,
+    tab: Int,
+    select: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    beside: (@Composable () -> Unit)? = null,
+) {
+    if (useRail()) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .padding(start = Dimens.s),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(Modifier.size(bar.height), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    if (ready) "Open Jellyfin" else "Jellyfin is not running",
-                    Modifier.size(bar.glyph),
-                )
+            Column(
+                // A window too short for all of it, such as a split screen, scrolls it
+                Modifier.width(railWidth()).verticalScroll(rememberScrollState()).padding(vertical = Dimens.s),
+                verticalArrangement = Arrangement.spacedBy(Dimens.s),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PillBar(items, tab, select, Modifier.fillMaxWidth(), vertical = true)
+                beside?.invoke()
             }
+        }
+    } else {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding()
+                    .padding(Dimens.s),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PillBar(items, tab, select, Modifier.weight(1f, fill = false))
+                beside?.invoke()
+            }
+        }
+    }
+}
+
+/** Dimmed while the server is not ready; a tap then goes Home, where Start is. */
+@Composable
+private fun OpenButton(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val ready = ui.openVisible && ui.openReady
+    Surface(
+        onClick = { if (ready) actions.openJellyfin() else actions.selectTab(0) },
+        modifier = modifier,
+        shape = CircleShape,
+        color = if (ready) scheme.primary else scheme.surfaceContainerHighest,
+        contentColor = if (ready) scheme.onPrimary else scheme.outline,
+        shadowElevation = Dimens.barShadow,
+    ) {
+        Box(Modifier.size(barSize.height), contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                if (ready) "Open Jellyfin" else "Jellyfin is not running",
+                Modifier.size(barSize.glyph),
+            )
         }
     }
 }
 
 /** Destinations in a floating pill, each an id, an icon and a label. */
 @Composable
-internal fun PillBar(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun PillBar(
+    items: List<Triple<Int, Int, String>>,
+    tab: Int,
+    select: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+) {
     val scheme = MaterialTheme.colorScheme
     val glass = frosted()
     Surface(
@@ -167,7 +223,7 @@ internal fun PillBar(items: List<Triple<Int, Int, String>>, tab: Int, select: (I
         shadowElevation = if (glass) 0.dp else Dimens.barShadow,
         border = if (glass) BorderStroke(Dimens.rim, rimColor(scheme.surface)) else null,
     ) {
-        Tabs(items, tab, select)
+        Tabs(items, tab, select, vertical)
     }
 }
 
@@ -183,69 +239,110 @@ private fun rimColor(surface: Color) = Brush.verticalGradient(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Tabs(items: List<Triple<Int, Int, String>>, tab: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun Tabs(
+    items: List<Triple<Int, Int, String>>,
+    tab: Int,
+    select: (Int) -> Unit,
+    vertical: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
     val selectedIndex = items.indexOfFirst { it.first == tab }
     // Where the pill is, counted in tabs; it stays put on a page that has no tab of its own
     var lastIndex by remember { mutableIntStateOf(0) }
     if (selectedIndex >= 0) lastIndex = selectedIndex
     val position by animateFloatAsState(lastIndex.toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "pill")
+    // Each tab's place along the bar, as laid out this frame
+    val bounds = remember(vertical) { mutableStateMapOf<Int, Rect>() }
+    val behind = Modifier.drawBehind {
+        if (selectedIndex < 0) return@drawBehind
+        val from = position.toInt().coerceIn(0, items.size - 2)
+        val start = bounds[from] ?: return@drawBehind
+        val end = bounds[from + 1] ?: return@drawBehind
+        val part = position - from
+        val pill = lerp(start, end, part)
+        // Along the bottom the pill is lower than the bar it sits in
+        val height = if (vertical) pill.height else barSize.item.toPx()
+        drawRoundRect(
+            scheme.secondaryContainer,
+            topLeft = Offset(pill.left, if (vertical) pill.top else (size.height - height) / 2),
+            size = Size(pill.width, height),
+            cornerRadius = CornerRadius(minOf(height, pill.width) / 2),
+        )
+    }
+    val item: @Composable (Int) -> Unit = { index ->
+        val (id, icon, label) = items[index]
+        val selected = tab == id
+        val content by animateColorAsState(
+            if (selected) scheme.onSecondaryContainer else scheme.onSurface, label = "tabText",
+        )
+        Surface(
+            selected = selected,
+            onClick = { select(id) },
+            modifier = Modifier
+                .onPlaced { bounds[index] = Rect(it.positionInParent(), it.size.toSize()) }
+                .semantics { role = Role.Tab },
+            shape = CircleShape,
+            color = Color.Transparent,
+            contentColor = content,
+        ) {
+            if (vertical) RailItem(icon, label) else BarItem(icon, label, selected)
+        }
+    }
+    if (vertical) {
+        Column(
+            modifier.fillMaxWidth().padding(Dimens.xs).then(behind),
+            verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { items.indices.forEach { item(it) } }
+    } else {
+        Row(
+            modifier.height(barSize.height).padding(horizontal = Dimens.xs).then(behind),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { items.indices.forEach { item(it) } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BarItem(icon: Int, label: String, selected: Boolean, modifier: Modifier = Modifier) {
     val grow = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val bar = barSize()
-    val labelStyle = barLabel()
-    // Each tab's left edge and width, as laid out this frame
-    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val tight = width < Dimens.tightBar * fontScale
     Row(
-        modifier.height(bar.height).padding(horizontal = Dimens.xs).drawBehind {
-            if (selectedIndex < 0) return@drawBehind
-            val from = position.toInt().coerceIn(0, items.size - 2)
-            val (startX, startWidth) = bounds[from] ?: return@drawBehind
-            val (endX, endWidth) = bounds[from + 1] ?: return@drawBehind
-            val part = position - from
-            val pill = bar.item.toPx()
-            drawRoundRect(
-                scheme.secondaryContainer,
-                topLeft = Offset(lerp(startX, endX, part), (size.height - pill) / 2),
-                size = Size(lerp(startWidth, endWidth, part), pill),
-                cornerRadius = CornerRadius(pill / 2),
-            )
-        },
+        modifier.height(barSize.item).padding(horizontal = if (tight) Dimens.s else barSize.pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items.forEachIndexed { index, (id, icon, label) ->
-            val selected = tab == id
-            val content by animateColorAsState(
-                if (selected) scheme.onSecondaryContainer else scheme.onSurface, label = "tabText",
-            )
-            Surface(
-                selected = selected,
-                onClick = { select(id) },
-                modifier = Modifier
-                    .onPlaced { bounds[index] = it.positionInParent().x to it.size.width.toFloat() }
-                    .semantics { role = Role.Tab },
-                shape = CircleShape,
-                color = Color.Transparent,
-                contentColor = content,
-            ) {
-                Row(Modifier.height(bar.item).padding(horizontal = bar.pad), verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(
-                        selected,
-                        enter = expandHorizontally(grow) + fadeIn(fade),
-                        exit = shrinkHorizontally(grow) + fadeOut(fade),
-                    ) {
-                        Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(bar.icon))
-                    }
-                    Text(label, style = labelStyle, maxLines = 1)
-                }
-            }
+        AnimatedVisibility(
+            selected && !tight,
+            enter = expandHorizontally(grow) + fadeIn(fade),
+            exit = shrinkHorizontally(grow) + fadeOut(fade),
+        ) {
+            Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(barSize.icon))
         }
+        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+/** At the side the icon stands over its label, and every destination keeps its icon. */
+@Composable
+private fun RailItem(icon: Int, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().heightIn(min = Dimens.railItem).padding(vertical = Dimens.xs),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(barSize.icon))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
 @Composable
 internal fun BarClearance() {
-    Spacer(Modifier.navigationBarsPadding().height(barSize().clearance))
+    // At the side there is nothing to clear but the system's own bar
+    Spacer(Modifier.navigationBarsPadding().height(if (useRail()) Dimens.hair else barSize.clearance))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -255,37 +352,64 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
     val back = Back(false) { ui.connectOpen = false }.takeIf { ui.tab == 0 && ui.navVisible && ui.connectOpen }
     Surface(modifier.fillMaxSize()) {
         PageSwitch(ui.connectOpen, { if (it) 1 else 0 }, back = back) { connect ->
-            Box(
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .statusBarsPadding()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.s),
-                ) {
-                    if (connect) ConnectPage(ui, actions) else Dashboard(ui, actions)
-                    BarClearance()
-                }
+            // Stays with the readings when the window turns, so they stay where they were scrolled to
+            val scroll = rememberScrollState()
+            ScrollPage(wide = !connect && ui.vitals.isNotEmpty(), scroll = scroll) { twoPanes ->
+                if (connect) ConnectPage(ui, actions) else Dashboard(ui, actions, twoPanes, scroll)
+                // Panes leave that room themselves, inside what they scroll
+                if (!twoPanes) BarClearance()
             }
         }
     }
 }
 
+/** With room for it, what runs the server stands beside what it reports. */
 @Composable
-private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions) {
-    Header("${ui.version} • Jellyfin ${RuntimeVersions.current.jellyfin}")
-    ui.passwordReset?.let { PasswordResetCard(it, actions) }
-    StatusCard(ui, actions)
-    ui.startup?.let { StartupCard(it) }
-    ui.error?.let { ErrorCard(it, actions) }
-    if (ui.batteryPrompt) BatteryCard(actions)
-    VitalsSection(ui.vitals)
-    if (ui.vitals.isNotEmpty()) ui.temperatures?.let { TemperatureCard(it) }
+private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Boolean, scroll: ScrollState) {
+    // Each section is movable: turning the phone moves it, and its charts and rings carry on
+    val header = remember(ui) {
+        movableContentOf { Header("${ui.version} • Jellyfin ${RuntimeVersions.current.jellyfin}") }
+    }
+    val controls = remember(ui, actions) {
+        movableContentOf {
+            ui.passwordReset?.let { PasswordResetCard(it, actions) }
+            StatusCard(ui, actions)
+            ui.startup?.let { StartupCard(it) }
+            ui.error?.let { ErrorCard(it, actions) }
+            if (ui.batteryPrompt) BatteryCard(actions)
+        }
+    }
+    val connect = remember(ui) { movableContentOf { ConnectRow(ui) } }
+    val vitals = remember(ui) { movableContentOf { VitalsSection(ui.vitals) } }
+    val temperature = remember(ui) {
+        movableContentOf { if (ui.vitals.isNotEmpty()) ui.temperatures?.let { TemperatureCard(it) } }
+    }
+    if (twoPanes) {
+        Panes(
+            // The readings get the larger share: their cards sit two abreast
+            secondShare = Dimens.readingsShare,
+            secondScroll = scroll,
+            first = {
+                header()
+                controls()
+                connect()
+                temperature()
+            },
+            second = { vitals() },
+        )
+    } else {
+        header()
+        controls()
+        vitals()
+        temperature()
+        connect()
+    }
+}
+
+@Composable
+private fun ConnectRow(ui: HomeUi, modifier: Modifier = Modifier) {
     val address = reachable(ui).let { all -> all.firstOrNull { it.label.startsWith("Wi") } ?: all.firstOrNull() }
-    Group {
+    Group(modifier) {
         NavRow(
             Icons.Filled.Share, "Connect another device", address?.value ?: "Addresses and account",
             onClick = { ui.connectOpen = true },
@@ -446,7 +570,7 @@ private fun Badge(shape: Shape, color: Color, content: Color, icon: ImageVector,
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServerButtons(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
-    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+    Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         val big = Modifier.fillMaxWidth().heightIn(min = Dimens.primaryButton)
         // Once the server is ready, the round button in the bar opens Jellyfin
         if (ui.openVisible) {

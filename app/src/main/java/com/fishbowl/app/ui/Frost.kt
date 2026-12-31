@@ -200,7 +200,7 @@ internal fun Modifier.frostedGlass(surface: Color): Modifier {
             }
         }
         blurred.renderEffect = BlurEffect(reach, reach, TileMode.Clamp)
-        val corner = CornerRadius(size.height / 2)
+        val corner = CornerRadius(size.minDimension / 2)
         clipPath(Path().apply { addRoundRect(RoundRect(size.toRect(), corner)) }) {
             translate(-reach, -reach) { drawLayer(blurred) }
             drawRect(tint)

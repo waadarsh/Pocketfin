@@ -1,5 +1,7 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.movableContentOf
 import io.github.waadarsh.expressivecharts.Status
 import io.github.waadarsh.expressivecharts.StatusRow
 import androidx.compose.ui.semantics.semantics
@@ -25,20 +27,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,33 +98,23 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
     Surface(modifier.fillMaxSize()) {
         // Each page keeps its own scroll position, starting at the top
         PageSwitch(ui.page, { if (it == null) 0 else 1 }, back = back) { page ->
-            Box(
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .statusBarsPadding()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    Modifier.widthIn(max = Dimens.contentMax).fillMaxWidth().padding(Dimens.l),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.s),
-                ) {
-                    if (page == null) {
-                        Root(ui, actions, ::open)
-                    } else {
-                        PageTitle(page.title) { ui.page = null }
-                        when (page) {
-                            SettingsPage.GENERAL -> General(ui, actions)
-                            SettingsPage.KEEP -> KeepRunning(ui, actions)
-                            SettingsPage.PLAYBACK -> Playback(ui, actions)
-                            SettingsPage.LIBRARY -> Library(ui, actions)
-                            SettingsPage.ACCOUNTS -> Accounts(ui, actions)
-                            SettingsPage.UPDATES -> Updates(ui, actions)
-                            SettingsPage.ADVANCED -> Advanced(ui, actions)
-                        }
+            // The list of pages sets its two halves side by side; a page itself is one list
+            ScrollPage(wide = page == null) { twoPanes ->
+                if (page == null) {
+                    Root(ui, actions, ::open, twoPanes)
+                } else {
+                    PageTitle(page.title) { ui.page = null }
+                    when (page) {
+                        SettingsPage.GENERAL -> General(ui, actions)
+                        SettingsPage.KEEP -> KeepRunning(ui, actions)
+                        SettingsPage.PLAYBACK -> Playback(ui, actions)
+                        SettingsPage.LIBRARY -> Library(ui, actions)
+                        SettingsPage.ACCOUNTS -> Accounts(ui, actions)
+                        SettingsPage.UPDATES -> Updates(ui, actions)
+                        SettingsPage.ADVANCED -> Advanced(ui, actions)
                     }
-                    BarClearance()
                 }
+                if (!twoPanes) BarClearance()
             }
         }
     }
@@ -151,7 +134,12 @@ private val SettingsPage.sections: List<SettingsSection>
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ColumnScope.Root(ui: SettingsUi, actions: SettingsActions, open: (SettingsPage) -> Unit) {
+private fun ColumnScope.Root(
+    ui: SettingsUi,
+    actions: SettingsActions,
+    open: (SettingsPage) -> Unit,
+    twoPanes: Boolean,
+) {
     Text("Settings", Modifier.padding(vertical = Dimens.s), style = MaterialTheme.typography.headlineMediumEmphasized)
     val missing = ui.permissions?.let { state ->
         listOfNotNull(
@@ -178,19 +166,33 @@ private fun ColumnScope.Root(ui: SettingsUi, actions: SettingsActions, open: (Se
             }
         }
     }
-    Group {
-        NavRow(Icons.Filled.Home, "Your server", "Dashboard, libraries and users", onClick = actions::openServerAdmin)
+    val everyday = remember(actions) {
+        movableContentOf {
+            Group {
+                NavRow(Icons.Filled.Home, "Your server", "Dashboard, libraries and users", onClick = actions::openServerAdmin)
+            }
+            Group {
+                PageRow(Icons.Filled.Settings, SettingsPage.GENERAL, "Start-up, look, Quick Settings tile", open)
+                PageRow(Icons.Filled.Notifications, SettingsPage.KEEP, "Permissions, alerts, heat and power", open)
+                PageRow(Icons.Filled.PlayArrow, SettingsPage.PLAYBACK, "Video chip and codecs", open)
+                PageRow(Icons.Filled.Home, SettingsPage.LIBRARY, "Drives, importer, cache, backup", open)
+            }
+        }
     }
-    Group {
-        PageRow(Icons.Filled.Settings, SettingsPage.GENERAL, "Start-up, look, Quick Settings tile", open)
-        PageRow(Icons.Filled.Notifications, SettingsPage.KEEP, "Permissions, alerts, heat and power", open)
-        PageRow(Icons.Filled.PlayArrow, SettingsPage.PLAYBACK, "Video chip and codecs", open)
-        PageRow(Icons.Filled.Home, SettingsPage.LIBRARY, "Drives, importer, cache, backup", open)
+    val rest = remember(ui) {
+        movableContentOf {
+            Group {
+                PageRow(Icons.Filled.Lock, SettingsPage.ACCOUNTS, "Passwords and Tailscale", open)
+                PageRow(Icons.Filled.Info, SettingsPage.UPDATES, "Version ${ui.appVersion}", open)
+                PageRow(Icons.Filled.Build, SettingsPage.ADVANCED, "Memory, diagnostics, reset", open)
+            }
+        }
     }
-    Group {
-        PageRow(Icons.Filled.Lock, SettingsPage.ACCOUNTS, "Passwords and Tailscale", open)
-        PageRow(Icons.Filled.Info, SettingsPage.UPDATES, "Version ${ui.appVersion}", open)
-        PageRow(Icons.Filled.Build, SettingsPage.ADVANCED, "Memory, diagnostics, reset", open)
+    if (twoPanes) {
+        Panes(first = { everyday() }, second = { rest() })
+    } else {
+        everyday()
+        rest()
     }
 }
 
