@@ -54,8 +54,9 @@ public final class VideoChip {
 
     public static void deploy(Context context) {
         if (context == null) return;
-        deploy(TermuxConstants.TERMUX_PREFIX_DIR, new File("/system/lib64"),
-                (target, link) -> Os.symlink(target, link.getAbsolutePath()));
+        Linker linker = (target, link) -> Os.symlink(target, link.getAbsolutePath());
+        deploy(TermuxConstants.TERMUX_PREFIX_DIR, new File("/system/lib64"), linker);
+        linkGpuDriver(TermuxConstants.TERMUX_PREFIX_DIR, new File("/vendor/lib64/libOpenCL.so"), linker);
     }
 
     /** Cheap when already done. */
@@ -73,6 +74,27 @@ public final class VideoChip {
      * The MediaCodec libraries need Android's own libEGL, libcrypto and so on. The bundle has
      * libraries of the same names that are found first, so the launcher lists these links ahead.
      */
+    /**
+     * Points the launcher at the phone's OpenCL driver, so video can be resized on the graphics
+     * chip. The bundle's own libOpenCL finds no driver on Android. The links sit apart from the
+     * others: the launcher adds them only for a resize it has tried first.
+     */
+    static void linkGpuDriver(File prefixDir, File driver, Linker linker) {
+        File root = new File(prefixDir, "opt/jellyfin");
+        if (!new File(root, "lib").isDirectory() || !driver.exists()) return;
+        File linkDir = new File(root, "gpulib");
+        try {
+            if (!linkDir.isDirectory() && !linkDir.mkdirs()) throw new IOException("Could not create " + linkDir);
+            for (String name : new String[]{"libOpenCL.so", "libOpenCL.so.1"}) {
+                File link = new File(linkDir, name);
+                link.delete();
+                linker.link(driver.getAbsolutePath(), link);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Resizing on the graphics chip not set up: " + e.getMessage());
+        }
+    }
+
     private static void linkSystemLibraries(File bundleLibDir, File linkDir, File systemLibDir, Linker linker)
             throws Exception {
         if (!linkDir.isDirectory() && !linkDir.mkdirs()) throw new IOException("Could not create " + linkDir);

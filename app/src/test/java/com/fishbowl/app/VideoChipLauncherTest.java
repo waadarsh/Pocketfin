@@ -28,13 +28,18 @@ public class VideoChipLauncherTest {
 
     /** The arguments the real FFmpeg was finally started with, for a source in this format. */
     private String transcode(String format) throws Exception {
-        File root = folder.newFolder(format);
+        return transcode(format, null, false);
+    }
+
+    private String transcode(String format, String filter, boolean noOpenCl) throws Exception {
+        File root = folder.newFolder();
         File bin = new File(root, "bin");
         assertTrue(bin.mkdirs());
         File launcher = new File("src/main/programs/libffmpegsh.so");
         Files.copy(launcher.toPath(), new File(bin, "ffmpeg").toPath());
         write(new File(bin, "ffprobe"), "#!/bin/sh\necho " + format + ",24/1\n");
-        write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\necho \"$*\" >> \"${0%/*}/calls\"\n");
+        write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\necho \"$*\" >> \"${0%/*}/calls\"\n"
+                + (noOpenCl ? "case \"$*\" in *opencl*) exit 1 ;; esac\n" : ""));
         write(new File(root, "use-video-chip"), "");
 
         // Android will not run the bundle's own helpers, such as head, from the app's storage
@@ -42,8 +47,11 @@ public class VideoChipLauncherTest {
         assertTrue(broken.mkdirs());
         write(new File(broken, "head"), "#!/bin/sh\necho 'head: Permission denied' >&2\nexit 126\n");
 
-        ProcessBuilder run = new ProcessBuilder("sh", bin.getPath().replace('\\', '/') + "/ffmpeg",
-                "-i", "in.mkv", "-codec:v:0", "libx264", "out.ts");
+        List<String> command = new java.util.ArrayList<>(java.util.Arrays.asList(
+                "sh", bin.getPath().replace('\\', '/') + "/ffmpeg", "-i", "in.mkv", "-codec:v:0", "libx264"));
+        if (filter != null) command.addAll(java.util.Arrays.asList("-vf", filter));
+        command.add("out.ts");
+        ProcessBuilder run = new ProcessBuilder(command);
         run.redirectErrorStream(true);
         String path = "PATH";
         for (String name : run.environment().keySet()) {
@@ -61,6 +69,32 @@ public class VideoChipLauncherTest {
         assertEquals(0, process.exitValue());
         List<String> calls = Files.readAllLines(new File(bin, "calls").toPath(), StandardCharsets.UTF_8);
         return calls.get(calls.size() - 1);
+    }
+
+    private static final String RESIZE =
+            "setparams=colorspace=bt709,scale=trunc(iw/4)*2:trunc(ow/a/2)*2,format=yuv420p";
+
+    @Test
+    public void resizesOnTheGraphicsChip() throws Exception {
+        String last = transcode("hevc", RESIZE, false);
+        assertTrue(last, last.startsWith("-init_hw_device opencl=ocl -filter_hw_device ocl -c:v hevc_mediacodec"));
+        assertTrue(last, last.contains("setparams=colorspace=bt709,hwupload,"
+                + "scale_opencl=w=trunc(iw/4)*2:h=trunc(ow/a/2)*2:format=nv12,hwdownload,format=nv12"));
+    }
+
+    @Test
+    public void keepsTheProcessorResizeWhereOpenClFails() throws Exception {
+        String last = transcode("hevc", RESIZE, true);
+        assertTrue(last, last.startsWith("-c:v hevc_mediacodec -i in.mkv"));
+        assertTrue(last, last.contains(RESIZE));
+    }
+
+    @Test
+    public void leavesToneMappingAndBurnedSubtitlesAlone() throws Exception {
+        for (String filter : new String[]{"tonemapx=tonemap=bt2390,scale=1280:720,format=yuv420p",
+                "[0:2]scale,format=yuv420p[sub];[0:0][sub]overlay"}) {
+            assertTrue(!transcode("hevc", filter, false).contains("opencl"));
+        }
     }
 
     @Test

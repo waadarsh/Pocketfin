@@ -41,7 +41,10 @@ chip=0
 [ -e "$root/use-video-chip" ] && chip=1
 [ $v4l2 = 1 ] || { [ $software = 1 ] && [ $chip = 1 ]; } || exec "$real" "$@"
 
-mode=software decoder= rate= gop=
+mode=software decoder= rate= gop= gpu= scaler=cpu
+gpu_init="-init_hw_device opencl=ocl -filter_hw_device ocl"
+# The phone's own OpenCL driver, seen only by the runs that resize on the graphics chip
+gpu_libs=$root/gpulib:$LD_LIBRARY_PATH
 if [ $chip = 1 ]; then
     # Codec name and frame rate of the video stream, as "hevc,24000/1001"
     probe=$("$here/ffprobe" -v error -select_streams v:0 -show_entries stream=codec_name,r_frame_rate \
@@ -88,6 +91,20 @@ if [ $chip = 1 ]; then
         esac
     done
 
+    # A plain resize, the form Jellyfin writes, can be done on the graphics chip instead:
+    # ...,scale=W:H,format=yuv420p becomes upload, resize there, and read the frames back
+    case $filter in
+        *"["* | *tonemap*) ;;
+        *",scale="*",format=yuv420p")
+            chain=${filter%",format=yuv420p"}
+            size=${chain#*",scale="}
+            case ${size#*:} in
+                *[,:]*) ;;
+                *) gpu="${chain%%",scale="*},hwupload,scale_opencl=w=${size%%:*}:h=${size#*:}:format=nv12,hwdownload,format=nv12" ;;
+            esac
+            ;;
+    esac
+
     # Try a few frames with the real filter before committing: a chip failure here is recoverable
     try() {
         case $filter in
@@ -98,23 +115,38 @@ if [ $chip = 1 ]; then
         esac
     }
 
+    # The same trial with the graphics chip resizing
+    try_gpu() (
+        LD_LIBRARY_PATH=$gpu_libs
+        filter=$gpu
+        try "$gpu_init -c:v $decoder"
+    )
+
     mode=software
-    if [ -n "$decoder" ] && try "-c:v $decoder"; then
+    if [ -n "$decoder" ] && [ -n "$gpu" ] && try_gpu; then
+        mode=both scaler=gpu
+    elif [ -n "$decoder" ] && try "-c:v $decoder"; then
         mode=both
     elif try ""; then
         mode=encode
     fi
-    echo "Fishbowl: video chip mode=$mode decoder=${decoder:-none}" >&2
+    echo "Fishbowl: video chip mode=$mode decoder=${decoder:-none} resize=$scaler" >&2
 fi
 
 # Rebuild the argument list in place: every argument is shifted off the front and appended again
-count=$# drop=0 codec_next=0 added_decoder=0
+count=$# drop=0 codec_next=0 filter_next=0 added_decoder=0
+[ $scaler = gpu ] && export LD_LIBRARY_PATH="$gpu_libs"
 while [ $count -gt 0 ]; do
     arg=$1
     shift
     count=$((count - 1))
     if [ $drop = 1 ]; then
         drop=0
+        continue
+    fi
+    if [ $filter_next = 1 ]; then
+        filter_next=0
+        set -- "$@" "$gpu"
         continue
     fi
     if [ $codec_next = 1 ]; then
@@ -163,8 +195,12 @@ while [ $count -gt 0 ]; do
                 continue
             fi
             ;;
+        -vf | -filter_complex)
+            [ $scaler = gpu ] && filter_next=1
+            ;;
         -i)
             if [ $mode = both ] && [ $added_decoder = 0 ]; then
+                [ $scaler = gpu ] && set -- "$@" $gpu_init
                 set -- "$@" -c:v "$decoder"
                 added_decoder=1
             fi
