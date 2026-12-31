@@ -115,6 +115,16 @@ public class JellyfinBootstrapper {
         }, "RuntimeCleanup").start();
     }
 
+    /**
+     * The runtime folder is there before the runtime is, so that the switches kept in it (VideoChip,
+     * PowerRules) can always be written. Not while a previous runtime still waits to be put back: an
+     * empty folder here would pass for the new one, and the previous one would be removed.
+     */
+    static void makeRuntimeFolder() {
+        RuntimeInstall install = runtimeInstall();
+        if (!install.previous.exists()) AppPaths.PREFIX_DIR.mkdirs();
+    }
+
     private static void ensureParentWritable(File file) {
         if (file == null) return;
         File parent = file.getParentFile();

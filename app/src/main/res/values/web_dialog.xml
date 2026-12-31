@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The Jellyfin web screen. Its drop-down lists are Android dialogs, which page CSS cannot reach. -->
-    <style name="Theme.Pocketfin.Web" parent="Theme.TermuxApp.DayNight.NoActionBar">
+    <style name="Theme.Pocketfin.Web" parent="Theme.Pocketfin.DayNight.NoActionBar">
         <item name="android:alertDialogTheme">@style/Theme.Pocketfin.WebDialog</item>
     </style>
 

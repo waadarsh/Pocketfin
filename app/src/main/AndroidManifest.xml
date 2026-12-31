@@ -47,7 +47,7 @@
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="false"
-        android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar"
+        android:theme="@style/Theme.Pocketfin.DayNight.DarkActionBar"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="m">
@@ -59,7 +59,7 @@
             android:label="@string/fishbowl_name"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -79,20 +79,20 @@
             android:exported="false"
             android:label="Your server"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+            android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
 
         <activity
             android:name="com.fishbowl.app.JellyfinStorageActivity"
             android:exported="false"
             android:label="Media Storage"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+            android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
         <activity
             android:name="com.fishbowl.app.importer.MovieImportActivity"
             android:exported="false"
             android:label="Movie Importer"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar">
             <intent-filter>
                 <action android:name="com.fishbowl.app.ACTION_REVIEW_IMPORT" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -104,13 +104,6 @@
             android:label="Fishbowl Web"
             android:theme="@style/Theme.Pocketfin.Web"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection" />
-
-
-        <activity
-            android:name=".shared.activities.ReportActivity"
-            android:exported="false"
-            android:theme="@style/Theme.MarkdownViewActivity.DayNight"
-            android:documentLaunchMode="intoExisting" />
 
 
         <provider
@@ -133,10 +126,6 @@
                 <action android:name="com.fishbowl.app.ACTION_COPY_PIN" />
             </intent-filter>
         </receiver>
-
-        <receiver
-            android:name=".shared.activities.ReportActivity$ReportActivityBroadcastReceiver"
-            android:exported="false" />
 
         <!-- Phase 10: Android Home Screen Widget Provider -->
         <receiver
