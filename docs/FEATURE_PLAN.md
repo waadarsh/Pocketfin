@@ -168,6 +168,11 @@ Item numbers refer to the Fishbowl comparison report, section 7. Ask before star
 1.12.2 (released): the 1.12.x fixes and OLED mode. The .NET thread pool rename was left out on purpose, since it
 would cap the server's threads for the first time. A server that freezes after start-up is still not detected.
 
+1.13.0 (released): safety. Backups never replace a good copy with a blank or unrelated database, can be locked with
+a password, and the database is checked before the server starts. A runtime install that is cut off leaves the working
+one in place. Restore with a password and a reinstall cut off part way were checked on the S23; a damaged database was
+not tried on a phone.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
