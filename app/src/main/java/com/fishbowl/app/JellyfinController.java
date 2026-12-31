@@ -324,6 +324,10 @@ public class JellyfinController {
     public synchronized State getState()           { return currentState; }
     public synchronized StartupStage getStartupStage() { return currentStage; }
     public synchronized boolean isRunning()        { return currentState == State.RUNNING; }
+    private synchronized boolean isServerProcessAlive() {
+        return jellyfinProcess != null && jellyfinProcess.isAlive();
+    }
+
     public synchronized boolean isProcessActive() {
         return currentState == State.STARTING || currentState == State.RUNNING || currentState == State.STOPPING
                 || (jellyfinProcess != null && jellyfinProcess.isAlive());
@@ -874,7 +878,7 @@ public class JellyfinController {
 
             // Pre-flight database integrity verification & auto-healing
             try {
-                BackupRestoreManager.verifyAndHealJellyfinDatabase(ctx != null ? ctx : appContext);
+                BackupRestoreManager.verifyAndHealBeforeLaunch(ctx != null ? ctx : appContext, isServerProcessAlive());
             } catch (Throwable t) {
                 Log.w(TAG, "Pre-flight database healing error: " + t.getMessage());
             }
@@ -1331,7 +1335,8 @@ public class JellyfinController {
                 synchronized (this) {
                     appendLogLocked("Detected corrupted SQLite database or torn WAL log. Auto-healing before restart...");
                 }
-                boolean healed = BackupRestoreManager.verifyAndHealJellyfinDatabase(ctx != null ? ctx : appContext);
+                boolean healed = BackupRestoreManager.verifyAndHealBeforeLaunch(ctx != null ? ctx : appContext,
+                        isServerProcessAlive());
                 if (healed) {
                     synchronized (this) {
                         appendLogLocked("Database auto-healed successfully.");

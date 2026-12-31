@@ -1249,13 +1249,28 @@ public final class BackupRestoreManager {
      * quarantines malformed files before repair, and auto-recovers from verified healthy backups.
      */
     public static boolean verifyAndHealJellyfinDatabase(Context context) {
-        try {
-            // NEVER manipulate an active Jellyfin database while its process is running
-            if (isJellyfinProcessRunning()) {
-                Log.w(TAG, "verifyAndHealJellyfinDatabase: Jellyfin process is active. Aborting database manipulation to prevent corruption.");
-                return false;
-            }
+        // NEVER manipulate an active Jellyfin database while its process is running
+        if (isJellyfinProcessRunning()) {
+            Log.w(TAG, "verifyAndHealJellyfinDatabase: Jellyfin process is active. Aborting database manipulation to prevent corruption.");
+            return false;
+        }
+        return verifyAndHeal(context);
+    }
 
+    /**
+     * The same check for the controller, on its way to starting the server: it already calls itself
+     * starting, so only a live process counts.
+     */
+    static boolean verifyAndHealBeforeLaunch(Context context, boolean serverProcessAlive) {
+        if (serverProcessAlive) {
+            Log.w(TAG, "Database check skipped: the server process is still alive.");
+            return false;
+        }
+        return verifyAndHeal(context);
+    }
+
+    private static boolean verifyAndHeal(Context context) {
+        try {
             File jfDataDir = new File(TermuxConstants.TERMUX_HOME_DIR, ".local/share/jellyfin/data");
             File liveDb = new File(jfDataDir, "jellyfin.db");
             File liveWal = new File(jfDataDir, "jellyfin.db-wal");
