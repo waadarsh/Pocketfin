@@ -61,6 +61,9 @@ class HomeUi {
 
     /** Battery temperatures while the server has run, with the minutes before now for each. */
     var temperatures by mutableStateOf<Temperatures?>(null)
+
+    /** Recently added; empty hides the section. */
+    var posters by mutableStateOf(emptyList<Poster>())
 }
 
 /** @param limit the heat guard's limit, or null while it is off */
