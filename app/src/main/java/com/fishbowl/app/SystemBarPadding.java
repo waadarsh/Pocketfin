@@ -27,6 +27,7 @@ final class SystemBarPadding implements Application.ActivityLifecycleCallbacks {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
         // The main screen places its own content around the bars, so its theme reaches behind them
         if (activity instanceof FishbowlActivity || activity instanceof JellyfinStorageActivity || activity instanceof ServerAdminActivity
+                || activity instanceof ServerExtrasActivity
                 || activity instanceof com.fishbowl.app.importer.MovieImportActivity) return;
         View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
