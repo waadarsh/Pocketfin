@@ -89,7 +89,7 @@ final class ServerApi {
                 String detail = read(connection.getErrorStream()).trim();
                 // A short plain sentence from the server is worth showing; a page of HTML is not
                 if (detail.length() > 200 || detail.startsWith("<")) detail = "";
-                throw new Refused(request.method, path.split("\\?")[0], code, detail);
+                throw new Refused(request.method, shownPath(path), code, detail);
             }
             return code == 204 ? "" : read(connection.getInputStream());
         } finally {
@@ -184,14 +184,33 @@ final class ServerApi {
                 new JSONObject().put("Name", name).put("Password", password).toString());
     }
 
-    /** What the web wizard does, with the server's own defaults for everything but the account. */
-    static void finishSetup(String name, String password) throws IOException, JSONException {
-        ServerApi api = new ServerApi(null);
-        api.send(new Request("POST", "/Startup/Configuration", api.get("/Startup/Configuration")));
+    /** Something that can make a call: the server, or a stand-in for it in a test. */
+    interface Sender {
+        String send(Request request) throws IOException;
+    }
+
+    /**
+     * What the web wizard does. An empty server name, language or country leaves the server's own.
+     * An account that already has a password, from a setup that stopped half way, is left as it is.
+     */
+    static void finishSetup(Sender api, String name, String password, String serverName, String language,
+            String country) throws IOException, JSONException {
+        String current = api.send(new Request("GET", "/Startup/Configuration", null));
+        api.send(ServerSettings.startupConfiguration(current, serverName, language, country));
         // Reading the first user creates it; writing names it
-        api.get("/Startup/User");
-        api.send(startupUser(name, password));
+        api.send(new Request("GET", "/Startup/User", null));
+        try {
+            api.send(startupUser(name, password));
+        } catch (Refused e) {
+            if (e.code != 403) throw e;
+        }
         api.send(new Request("POST", "/Startup/Complete", null));
+    }
+
+    /** The path as it may be shown: a key being revoked is part of its own address. */
+    static String shownPath(String path) {
+        String plain = path.split("\\?")[0];
+        return plain.startsWith("/Auth/Keys/") ? "/Auth/Keys/…" : plain;
     }
 
     // Libraries. None of these touches a media file: a library is only a list of folders.

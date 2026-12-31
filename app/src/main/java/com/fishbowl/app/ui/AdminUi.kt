@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 
 enum class AdminStage { LOADING, OFF, SETUP, SIGN_IN, READY }
 
-enum class AdminPage(val title: String) { DASHBOARD("Dashboard"), LIBRARIES("Libraries"), USERS("Users") }
+enum class AdminPage(val title: String) { DASHBOARD("Dashboard"), LIBRARIES("Libraries"), USERS("Users"), SERVER("Server") }
 
 data class PlayingRow(
     val title: String,
@@ -82,9 +82,12 @@ class AdminUi {
     var devices by mutableStateOf<List<DeviceRow>?>(null)
     var plays by mutableStateOf<PlaysChart?>(null)
     var formats by mutableStateOf<FormatsChart?>(null)
+    var server by mutableStateOf<ServerInfoRow?>(null)
+    var apiKeys by mutableStateOf<List<ApiKeyRow>?>(null)
+    var plugins by mutableStateOf<List<PluginRow>?>(null)
 }
 
-interface AdminActions {
+interface AdminActions : AdminServerActions {
     fun close()
     fun retry()
     fun setUpServer()
@@ -105,6 +108,7 @@ interface AdminActions {
     fun userLibraries(id: String)
     fun userPassword(id: String)
     fun deleteUser(id: String)
+    fun userPermissions(id: String)
     fun quickConnect(id: String)
     fun chooseDeviceToSignOut()
 }

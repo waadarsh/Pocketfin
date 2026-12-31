@@ -95,6 +95,7 @@ private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier =
                                 AdminPage.DASHBOARD -> Dashboard(ui, actions, twoPanes, scroll)
                                 AdminPage.LIBRARIES -> Libraries(ui, actions)
                                 AdminPage.USERS -> Users(ui, actions)
+                                AdminPage.SERVER -> ServerPage(ui, actions)
                             }
                             if (!(twoPanes && page == AdminPage.DASHBOARD)) BarClearance()
                         }
@@ -114,6 +115,7 @@ private fun iconOf(page: AdminPage): Int = when (page) {
     AdminPage.DASHBOARD -> R.drawable.ic_activity
     AdminPage.LIBRARIES -> R.drawable.ic_storage
     AdminPage.USERS -> R.drawable.ic_users
+    AdminPage.SERVER -> R.drawable.ic_settings
 }
 
 /** A page under its title, scrolling as the other screens of the app do. */
@@ -694,7 +696,8 @@ private fun QuickConnectCard(on: Boolean, users: List<UserRow>, actions: AdminAc
                 }
             }
         } else {
-            Muted("It is off on this server. It can be turned on in Jellyfin's web dashboard.")
+            Muted("It is off on this server.")
+            FilledTonalButton(onClick = { actions.setQuickConnect(true) }) { Text("Turn on") }
         }
     }
 }
@@ -717,6 +720,7 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                     FilledTonalButton(onClick = { actions.userLibraries(user.id) }) { Text("Libraries") }
                     OutlinedButton(onClick = { actions.userPassword(user.id) }) { Text("Password") }
+                    OutlinedButton(onClick = { actions.userPermissions(user.id) }) { Text("Permissions") }
                     if (user.canDelete) {
                         TextButton(
                             onClick = { actions.deleteUser(user.id) },

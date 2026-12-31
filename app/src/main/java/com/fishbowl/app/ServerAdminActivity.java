@@ -30,6 +30,7 @@ import com.fishbowl.app.ui.JobRow;
 import com.fishbowl.app.ui.LibraryRow;
 import com.fishbowl.app.ui.LogRow;
 import com.fishbowl.app.ui.PlayingRow;
+import com.fishbowl.app.ui.PluginRow;
 import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.PocketfinDialogKt;
 import com.fishbowl.app.ui.SeenRow;
@@ -74,7 +75,8 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     };
     private static final long TICK_MS = 5000;
 
-    private final AdminUi ui = new AdminUi();
+    final AdminUi ui = new AdminUi();
+    private final ServerSettingsScreen settings = new ServerSettingsScreen(this);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -165,8 +167,13 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         super.onDestroy();
     }
 
+    /** Runs on the screen's reading thread. */
+    void background(Runnable action) {
+        worker.execute(action);
+    }
+
     /** Runs on the main thread, unless the screen has gone. */
-    private void onUi(Runnable action) {
+    void onUi(Runnable action) {
         main.post(() -> {
             if (!isFinishing() && !isDestroyed()) action.run();
         });
@@ -197,7 +204,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         });
     }
 
-    private interface Work {
+    interface Work {
         void run(ServerApi api) throws IOException, JSONException;
     }
 
@@ -222,7 +229,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     /** Makes one change and shows the page again as the server now has it. */
-    private void change(Work work) {
+    void change(Work work) {
         withKey(api -> {
             work.run(api);
             formats = null;
@@ -243,7 +250,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         d.show();
     }
 
-    private void confirm(String title, String text, String button, Runnable action) {
+    void confirm(String title, String text, String button, Runnable action) {
         PocketfinDialog d = new PocketfinDialog(this).title(title);
         d.text(text);
         d.button("Cancel");
@@ -283,6 +290,9 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                         ui.setDevices(deviceRows(signedIn));
                     });
                 }, null);
+                break;
+            case SERVER:
+                withKey(api -> settings.load(api, AdminKey.load(this)), null);
                 break;
         }
     }
@@ -649,19 +659,26 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             } else if (!password.getValue().equals(again.getValue())) {
                 askToSetUp(chosen, "The passwords differ.");
             } else {
-                finishSetup(chosen, password.getValue());
+                String secret = password.getValue();
+                settings.askForSetup(setup -> finishSetup(chosen, secret, setup));
             }
         });
         d.show();
     }
 
-    private void finishSetup(String name, String password) {
+    private void finishSetup(String name, String password, ServerSettingsScreen.Setup setup) {
         ui.setStage(AdminStage.LOADING);
         worker.execute(() -> {
             String problem = null;
             try {
-                ServerApi.finishSetup(name, password);
-                AdminKey.save(this, ServerApi.fetchKey(name, password));
+                ServerApi api = new ServerApi(null);
+                ServerApi.finishSetup(api::send, name, password, setup.serverName, setup.language, setup.country);
+                if (!AdminKey.save(this, ServerApi.fetchKey(name, password))) {
+                    problem = "This phone could not store the key.";
+                }
+            } catch (ServerApi.Refused e) {
+                problem = e.code == 401
+                        ? "An earlier try had already set a password. Sign in with that one." : e.getMessage();
             } catch (IOException | JSONException e) {
                 problem = e.getMessage();
             }
@@ -670,8 +687,71 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
                 ui.setPage(AdminPage.LIBRARIES);
                 refresh();
                 if (failed != null) notice("Setup did not finish", failed);
+                // A new server has nothing to show until it has a library
+                else addLibrary();
             });
         });
+    }
+
+    // The Server page
+
+    @Override
+    public void renameServer() {
+        settings.renameServer();
+    }
+
+    @Override
+    public void metadataLanguage() {
+        settings.metadataLanguage();
+    }
+
+    @Override
+    public void metadataCountry() {
+        settings.metadataCountry();
+    }
+
+    @Override
+    public void setQuickConnect(boolean on) {
+        settings.setQuickConnect(on);
+    }
+
+    @Override
+    public void setWebClient(boolean on) {
+        settings.setWebClient(on);
+    }
+
+    @Override
+    public void newApiKey() {
+        settings.newApiKey();
+    }
+
+    @Override
+    public void copyApiKey(String token) {
+        settings.copyApiKey(token);
+    }
+
+    @Override
+    public void revokeApiKey(String token) {
+        settings.revokeApiKey(token);
+    }
+
+    @Override
+    public void setPluginEnabled(PluginRow plugin, boolean on) {
+        settings.setPluginEnabled(plugin, on);
+    }
+
+    @Override
+    public void uninstallPlugin(PluginRow plugin) {
+        settings.uninstallPlugin(plugin);
+    }
+
+    @Override
+    public void userPermissions(String id) {
+        ServerData.User user = user(id);
+        if (user == null) return;
+        int admins = 0;
+        for (ServerData.User other : users) if (other.admin) admins++;
+        settings.userPermissions(user, user.admin && admins < 2);
     }
 
     // Libraries
