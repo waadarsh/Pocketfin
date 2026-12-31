@@ -592,6 +592,8 @@ public final class FishbowlActivity extends AppCompatActivity
     @Override
     protected void onDestroy() {
         unregisterUsbReceiver();
+        // The listener list is static, so one left in it keeps this whole screen in memory
+        PasswordResetManager.unregisterListener(passwordResetListener);
         controller.removeLogListener(this);
         logUpdateHandler.removeCallbacksAndMessages(null);
         downloadAutoRefreshHandler.removeCallbacksAndMessages(null);
