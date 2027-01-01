@@ -197,12 +197,6 @@ public class JellyfinBootstrapper {
                 out.write(hostsContent.getBytes());
             }
 
-            File resolvFile = new File(etcDir, "resolv.conf");
-            String resolvContent = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n";
-            try (FileOutputStream out = new FileOutputStream(resolvFile)) {
-                out.write(resolvContent.getBytes());
-            }
-
             // Ensure CA Root certificate symlinks for OpenSSL and .NET SslStream
             File certPem = new File(AppPaths.PREFIX_DIR, "etc/tls/cert.pem");
             if (certPem.exists()) {

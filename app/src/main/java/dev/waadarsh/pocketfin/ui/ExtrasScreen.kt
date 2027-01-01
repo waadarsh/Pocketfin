@@ -177,6 +177,8 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
     }
     if (shown.isEmpty()) {
         Muted(if (catalog.isEmpty()) "The repositories offer nothing. The server needs the internet to read them." else "Nothing matches.")
+        // A repository that did not answer in time leaves an empty catalog, not an error
+        if (catalog.isEmpty()) Button(onClick = actions::retry, shapes = ButtonDefaults.shapes()) { Text("Try again") }
     }
     shown.groupBy { it.category.ifEmpty { "Other" } }.toSortedMap().forEach { (category, rows) ->
         SectionTitle(category)

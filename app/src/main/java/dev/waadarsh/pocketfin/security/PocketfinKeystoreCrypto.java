@@ -147,7 +147,9 @@ public final class PocketfinKeystoreCrypto {
             }
             return (SecretKey) keyStore.getKey(alias, null);
         } else {
-            // JVM unit test / non-AndroidKeyStore environment
+            // A phone without its keystore saves nothing, not a secret under a key kept in a file
+            if (Build.VERSION.SDK_INT > 0) throw new IllegalStateException("No Android keystore");
+            // JVM unit tests only
             if (sFallbackKey == null) {
                 sFallbackKey = getOrCreateFallbackKey(context);
             }

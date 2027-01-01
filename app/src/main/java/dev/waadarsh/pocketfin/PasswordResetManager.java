@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
  * Monitors Jellyfin data directory for password reset PIN tokens generated when a user
  * triggers "Forgot Password" on the Jellyfin web client.
  *
- * Automatically mirrors the reset PIN to PocketfinMedia/password/ with 5-minute auto-deletion,
+ * Shows the reset PIN in the app and in a notification for 5 minutes,
  * and posts a dedicated high-priority system notification with a direct 'COPY PIN' action button.
  */
 public final class PasswordResetManager {
@@ -292,31 +292,7 @@ public final class PasswordResetManager {
 
             Log.i(TAG, "Active Jellyfin Password Reset PIN detected for user: " + userName);
 
-            // 1. Write PIN to /sdcard/PocketfinMedia/password/jellyfin_password_reset_pin.txt
-            File passwordDir = getPasswordDirectory();
-            File pinTextFile = new File(passwordDir, "jellyfin_password_reset_pin.txt");
-            File userPinTextFile = new File(passwordDir, "jellyfin_password_reset_" + userName + ".txt");
-
-            String content = "==================================================\n"
-                    + "Pocketfin Jellyfin Password Reset PIN\n"
-                    + "==================================================\n"
-                    + "Username:   " + userName + "\n"
-                    + "Reset PIN:  " + pin + "\n"
-                    + "Expires:    " + expiration + "\n"
-                    + "Generated:  " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + "\n"
-                    + "\n"
-                    + "NOTE: This file will be automatically deleted in 5 minutes\n"
-                    + "to protect account security and prevent storage buildup.\n"
-                    + "==================================================\n";
-
-            writeTextFile(pinTextFile, content);
-            writeTextFile(userPinTextFile, content);
-
-            // 2. Schedule deletion within 5 minutes
-            scheduleFileDeletion(pinTextFile, EXPIRATION_DURATION_MS);
-            scheduleFileDeletion(userPinTextFile, EXPIRATION_DURATION_MS);
-
-            // 3. Update active in-app reset state
+            // 1. Update active in-app reset state
             long nowMs = System.currentTimeMillis();
             ActiveResetInfo resetInfo = new ActiveResetInfo(pin, userName, expiration, nowMs, nowMs + EXPIRATION_DURATION_MS);
             sActiveResetInfo = resetInfo;
@@ -328,7 +304,7 @@ public final class PasswordResetManager {
                 appContext.sendBroadcast(updateIntent);
             } catch (Throwable ignored) {}
 
-            // 4. Schedule automatic clearing of active in-app reset after 5 minutes
+            // 2. Schedule automatic clearing of active in-app reset after 5 minutes
             scheduler.schedule(() -> {
                 if (sActiveResetInfo != null && sActiveResetInfo.pin.equals(pin)) {
                     sActiveResetInfo = null;
@@ -341,31 +317,12 @@ public final class PasswordResetManager {
                 }
             }, EXPIRATION_DURATION_MS, TimeUnit.MILLISECONDS);
 
-            // 5. Post Dedicated System Notification with 'COPY PIN' Action
+            // 3. Post Dedicated System Notification with 'COPY PIN' Action
             postSystemNotification(pin, userName);
 
         } catch (Throwable t) {
             Log.e(TAG, "Failed to process password reset file: " + rf.getName(), t);
         }
-    }
-
-    private void writeTextFile(File file, String content) {
-        if (file == null || content == null) return;
-        boolean ok = MediaStorageManager.safeAtomicWrite(file, content.getBytes(StandardCharsets.UTF_8));
-        if (!ok) {
-            Log.e(TAG, "Failed safe atomic write of reset PIN file: " + file.getAbsolutePath());
-        }
-    }
-
-    private void scheduleFileDeletion(File file, long delayMs) {
-        scheduler.schedule(() -> {
-            try {
-                if (file.exists()) {
-                    boolean deleted = file.delete();
-                    Log.i(TAG, "Auto-deleted temporary PIN file: " + file.getName() + " (success=" + deleted + ")");
-                }
-            } catch (Throwable ignored) {}
-        }, delayMs, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -425,7 +382,7 @@ public final class PasswordResetManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
-                    Log.w(TAG, "POST_NOTIFICATIONS permission not granted. PIN written to file only.");
+                    Log.w(TAG, "POST_NOTIFICATIONS permission not granted. The app still shows the PIN.");
                     return;
                 }
             }
@@ -464,7 +421,6 @@ public final class PasswordResetManager {
             String shortText = "User: " + userName + " | PIN: " + pin + " (Expires in 5 min)";
             String detailedText = "Username: " + userName + "\n"
                     + "Reset PIN: " + pin + "\n"
-                    + "Saved in: /sdcard/PocketfinMedia/password/\n"
                     + "Expires in 5 minutes. Tap 'COPY PIN' below.";
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, CHANNEL_ID)

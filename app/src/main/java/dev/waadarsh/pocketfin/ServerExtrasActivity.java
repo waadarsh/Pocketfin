@@ -209,6 +209,8 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
             ui.setRestartNeeded(restart);
             ui.setInstalled(plugins);
         });
+        // The server gives each repository up to 100 seconds, so the app has to wait longer than that
+        api.patient();
         List<ServerPackages.Package> found = ServerPackages.catalog(new JSONArray(api.get("/Packages")));
         List<CatalogRow> rows = new ArrayList<>();
         for (ServerPackages.Package offered : found) {
