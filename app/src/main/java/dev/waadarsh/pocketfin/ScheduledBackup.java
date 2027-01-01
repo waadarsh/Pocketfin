@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -63,6 +64,15 @@ public final class ScheduledBackup extends JobService {
 
     static boolean encrypted(Context context) {
         return prefs(context).getBoolean(ENCRYPT, false);
+    }
+
+    /** How the dialog's encryption switch starts: as saved, and on if nothing ever was. */
+    static boolean offerEncryption(Context context) {
+        return offerEncryption(prefs(context).getAll());
+    }
+
+    static boolean offerEncryption(Map<String, ?> saved) {
+        return !Boolean.FALSE.equals(saved.get(ENCRYPT));
     }
 
     static String summary(int days, int keep, boolean encrypted) {

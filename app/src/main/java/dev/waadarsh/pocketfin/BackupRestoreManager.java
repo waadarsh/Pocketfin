@@ -1124,8 +1124,13 @@ public final class BackupRestoreManager {
 
     public static void unzip(InputStream is, File targetDir) throws Exception {
         targetDir.mkdirs(); // a folder that is not there reports no free space
-        long free = targetDir.getUsableSpace() - KEPT_FREE_BYTES;
-        unzip(is, targetDir, Math.min(MAX_UNPACKED_BYTES, Math.max(0, free)), MAX_ENTRIES);
+        unzip(is, targetDir, unpackLimit(targetDir), MAX_ENTRIES);
+    }
+
+    /** The most that may be unpacked into a folder, which must exist. */
+    static long unpackLimit(File dir) {
+        long free = dir.getUsableSpace() - KEPT_FREE_BYTES;
+        return Math.min(MAX_UNPACKED_BYTES, Math.max(0, free));
     }
 
     /** What a zip says about its own sizes cannot be trusted, so the bytes written are counted. */

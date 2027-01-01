@@ -1,6 +1,8 @@
 package dev.waadarsh.pocketfin;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -21,6 +23,13 @@ public class ScheduledBackupTest {
         assertEquals(Collections.singletonList(A), ScheduledBackup.expired(Arrays.asList(A, B), 0));
         assertEquals(Collections.emptyList(),
                 ScheduledBackup.expired(Arrays.asList("pocketfin_backup_latest.zip", B), 1));
+    }
+
+    @Test
+    public void offersEncryptionUnlessItWasSavedOff() {
+        assertTrue(ScheduledBackup.offerEncryption(Collections.emptyMap()));
+        assertTrue(ScheduledBackup.offerEncryption(Collections.singletonMap("encrypt", true)));
+        assertFalse(ScheduledBackup.offerEncryption(Collections.singletonMap("encrypt", false)));
     }
 
     @Test

@@ -91,13 +91,27 @@ final class BackupGuard {
         }
     }
 
+    /** Copies one entry out, within the room a restore has; false if the zip does not hold it. */
     static boolean extract(ZipFile zip, String name, File target) throws IOException {
+        return extract(zip, name, target, BackupRestoreManager.unpackLimit(target.getParentFile()));
+    }
+
+    static boolean extract(ZipFile zip, String name, File target, long maxBytes) throws IOException {
         ZipEntry entry = zip.getEntry(name);
         if (entry == null) return false;
+        long written = 0;
         try (InputStream in = zip.getInputStream(entry);
              OutputStream out = new FileOutputStream(target)) {
             byte[] buffer = new byte[65536];
-            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                written += n;
+                if (written > maxBytes) break;
+                out.write(buffer, 0, n);
+            }
+        }
+        if (written > maxBytes) {
+            target.delete();
+            throw new IOException(name + " unpacks to more than there is room for.");
         }
         return true;
     }

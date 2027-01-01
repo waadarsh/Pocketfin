@@ -90,7 +90,7 @@ apps.
 - Importer that sorts downloaded films and episodes into Jellyfin's folder layout, with optional TMDB details using your own API key.
 - Storage page showing what uses the space.
 - Backup and restore to a file, folder or USB drive, with optional password encryption.
-- Scheduled backups, daily or weekly, keeping the last 3, 7 or 14, with the same optional password.
+- Scheduled backups, daily or weekly, keeping the last 3, 7 or 14, encrypted with a password unless you switch that off.
 - If a new server runtime does not start twice in a row, the previous one is put back (same Jellyfin version only).
 
 ### Looking after the phone

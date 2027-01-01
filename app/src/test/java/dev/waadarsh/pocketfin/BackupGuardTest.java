@@ -7,6 +7,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -16,11 +17,16 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 public class BackupGuardTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
@@ -52,6 +58,23 @@ public class BackupGuardTest {
         assertEquals(REPLACE, BackupGuard.choose(ids("a", "b"), ids("b", "c"), true));
         assertEquals(REPLACE, BackupGuard.choose(ids(), ids("a"), true));
         assertEquals(REPLACE, BackupGuard.choose(null, null, true));
+    }
+
+    @Test
+    public void anEntryOverTheLimitIsRefusedAndLeavesNoFile() throws Exception {
+        File archive = temp.newFile("backup.zip");
+        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(archive))) {
+            out.putNextEntry(new ZipEntry("jellyfin.db"));
+            out.write(new byte[100_000]);
+        }
+        File target = new File(temp.newFolder(), "jellyfin.db");
+        try (ZipFile zip = new ZipFile(archive)) {
+            assertThrows(IOException.class,
+                    () -> BackupGuard.extract(zip, "jellyfin.db", target, 99_999));
+            assertFalse(target.exists());
+            assertTrue(BackupGuard.extract(zip, "jellyfin.db", target, 100_000));
+            assertEquals(100_000, target.length());
+        }
     }
 
     private String publish(File target, String users) throws Exception {

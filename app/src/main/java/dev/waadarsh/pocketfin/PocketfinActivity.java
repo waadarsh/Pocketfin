@@ -2847,7 +2847,7 @@ public final class PocketfinActivity extends AppCompatActivity
     public void scheduleBackup() {
         int days = ScheduledBackup.days(this);
         int keep = ScheduledBackup.keep(this);
-        showSchedule(days, keep, ScheduledBackup.encrypted(this), null);
+        showSchedule(days, keep, ScheduledBackup.offerEncryption(this), null);
     }
 
     private void showSchedule(int days, int keep, boolean encrypt, String problem) {
@@ -2875,10 +2875,14 @@ public final class PocketfinActivity extends AppCompatActivity
             String wrong = null;
             if (chosen[0] != 0 && secret[0]) {
                 if (!typed.equals(again.getValue())) wrong = "The passwords differ.";
-                else if (typed.isEmpty() && !ScheduledBackup.hasPassword(this)) wrong = "Enter a password.";
+                else if (!typed.isEmpty() && typed.length() < 8) wrong = "Use at least 8 characters.";
+                else if (typed.isEmpty() && !ScheduledBackup.hasPassword(this)) {
+                    wrong = "Enter a password, or switch encryption off.";
+                }
             }
+            // Turning off checks nothing, so it stores nothing typed either
             if (wrong == null && !ScheduledBackup.set(this, chosen[0], chosen[1], secret[0],
-                    typed.isEmpty() ? null : typed)) {
+                    chosen[0] == 0 || typed.isEmpty() ? null : typed)) {
                 wrong = "This phone could not store the password.";
             }
             if (wrong != null) showSchedule(chosen[0], chosen[1], secret[0], wrong);
