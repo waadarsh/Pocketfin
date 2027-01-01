@@ -5,11 +5,11 @@ plugins {
 
 // Lets release code be compiled and signed with the testkey, to check it. Such an APK is not for publishing.
 def isReleaseValidation = project.hasProperty("validateReleaseCompilation") ||
-        project.hasProperty("FISHBOWL_VALIDATE_RELEASE") ||
+        project.hasProperty("POCKETFIN_VALIDATE_RELEASE") ||
         (System.getenv("GITHUB_WORKFLOW") == "Build Bot")
 
 android {
-    namespace "com.fishbowl.app"
+    namespace "dev.waadarsh.pocketfin"
 
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = project.properties.ndkVersion
@@ -38,14 +38,14 @@ android {
 
         if (project.hasProperty("appVersionCode")) {
             versionCode project.property("appVersionCode").toInteger()
-        } else if (System.getenv("FISHBOWL_VERSION_CODE")) {
-            versionCode System.getenv("FISHBOWL_VERSION_CODE").toInteger()
+        } else if (System.getenv("POCKETFIN_VERSION_CODE")) {
+            versionCode System.getenv("POCKETFIN_VERSION_CODE").toInteger()
         }
 
         if (project.hasProperty("appVersionName")) {
             versionName project.property("appVersionName")
-        } else if (System.getenv("FISHBOWL_VERSION_NAME")) {
-            versionName System.getenv("FISHBOWL_VERSION_NAME")
+        } else if (System.getenv("POCKETFIN_VERSION_NAME")) {
+            versionName System.getenv("POCKETFIN_VERSION_NAME")
         } else if (appVersionName) {
             versionName appVersionName
         }
@@ -76,17 +76,17 @@ android {
             // Prioritizes environment variables (CI secrets) or project properties.
             // Refuses silent testkey fallback for release tasks, in CI and locally.
             def isReleaseTask = gradle.startParameter.taskNames.any { it.contains("Release") }
-            def releaseKeyStorePath = System.getenv("FISHBOWL_RELEASE_KEYSTORE_PATH") ?: (project.findProperty("FISHBOWL_RELEASE_KEYSTORE_PATH") ?: null)
+            def releaseKeyStorePath = System.getenv("POCKETFIN_RELEASE_KEYSTORE_PATH") ?: (project.findProperty("POCKETFIN_RELEASE_KEYSTORE_PATH") ?: null)
             if (releaseKeyStorePath && file(releaseKeyStorePath).exists()) {
                 storeFile file(releaseKeyStorePath)
-                keyAlias System.getenv("FISHBOWL_RELEASE_KEY_ALIAS") ?: (project.findProperty("FISHBOWL_RELEASE_KEY_ALIAS") ?: 'alias')
-                storePassword System.getenv("FISHBOWL_RELEASE_STORE_PASSWORD") ?: (project.findProperty("FISHBOWL_RELEASE_STORE_PASSWORD") ?: '')
-                keyPassword System.getenv("FISHBOWL_RELEASE_KEY_PASSWORD") ?: (project.findProperty("FISHBOWL_RELEASE_KEY_PASSWORD") ?: '')
+                keyAlias System.getenv("POCKETFIN_RELEASE_KEY_ALIAS") ?: (project.findProperty("POCKETFIN_RELEASE_KEY_ALIAS") ?: 'alias')
+                storePassword System.getenv("POCKETFIN_RELEASE_STORE_PASSWORD") ?: (project.findProperty("POCKETFIN_RELEASE_STORE_PASSWORD") ?: '')
+                keyPassword System.getenv("POCKETFIN_RELEASE_KEY_PASSWORD") ?: (project.findProperty("POCKETFIN_RELEASE_KEY_PASSWORD") ?: '')
             } else if (isReleaseTask && !isReleaseValidation) {
-                throw new GradleException("FISHBOWL_RELEASE_KEYSTORE_PATH must be configured for release builds: the debug testkey is public, so anyone can sign an update to an APK that uses it. To only check that release code compiles, add -PvalidateReleaseCompilation=true.")
+                throw new GradleException("POCKETFIN_RELEASE_KEYSTORE_PATH must be configured for release builds: the debug testkey is public, so anyone can sign an update to an APK that uses it. To only check that release code compiles, add -PvalidateReleaseCompilation=true.")
             } else {
                 if (isReleaseTask) {
-                    logger.warn("[SECURITY NOTICE] Release compilation validation build: FISHBOWL_RELEASE_KEYSTORE_PATH not configured. Signing with untrusted testkey for compilation validation only. This artifact must NOT be published as a production release!")
+                    logger.warn("[SECURITY NOTICE] Release compilation validation build: POCKETFIN_RELEASE_KEYSTORE_PATH not configured. Signing with untrusted testkey for compilation validation only. This artifact must NOT be published as a production release!")
                 }
                 storeFile file('testkey_untrusted.jks')
                 keyAlias 'alias'
@@ -186,11 +186,11 @@ gradle.taskGraph.whenReady { graph ->
         // Reported below: a key that cannot be checked is not used
     }
     if (certificate == null) {
-        throw new GradleException("Cannot read the release signing certificate. Check FISHBOWL_RELEASE_KEYSTORE_PATH, FISHBOWL_RELEASE_KEY_ALIAS and FISHBOWL_RELEASE_STORE_PASSWORD.")
+        throw new GradleException("Cannot read the release signing certificate. Check POCKETFIN_RELEASE_KEYSTORE_PATH, POCKETFIN_RELEASE_KEY_ALIAS and POCKETFIN_RELEASE_STORE_PASSWORD.")
     }
     def fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
     if (fingerprint == testKeyCertificate) {
-        throw new GradleException("The release signing key is the public testkey (app/testkey_untrusted.jks or a copy of it): anyone can sign an update to an APK that uses it. Set FISHBOWL_RELEASE_KEYSTORE_PATH to a private keystore. To only check that release code compiles, add -PvalidateReleaseCompilation=true.")
+        throw new GradleException("The release signing key is the public testkey (app/testkey_untrusted.jks or a copy of it): anyone can sign an update to an APK that uses it. Set POCKETFIN_RELEASE_KEYSTORE_PATH to a private keystore. To only check that release code compiles, add -PvalidateReleaseCompilation=true.")
     }
 }
 

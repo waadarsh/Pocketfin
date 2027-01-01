@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="application_name">Pocketfin</string>
-    <string name="fishbowl_name">Pocketfin</string>
+    <string name="pocketfin_name">Pocketfin</string>
     <string name="shared_user_label">Pocketfin user</string>
-    <string name="fishbowl_widget_desc">Start, restart, stop, and monitor the Pocketfin server.</string>
+    <string name="pocketfin_widget_desc">Start, restart, stop, and monitor the Pocketfin server.</string>
     <string name="quick_settings_tile_label">Jellyfin</string>
 </resources>

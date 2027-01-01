@@ -36,11 +36,11 @@
     </queries>
 
     <application
-        android:name="com.fishbowl.app.FishbowlApplication"
+        android:name="dev.waadarsh.pocketfin.PocketfinApplication"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/fishbowl_name"
+        android:label="@string/pocketfin_name"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:enableOnBackInvokedCallback="true"
@@ -54,9 +54,9 @@
 
 
         <activity
-            android:name="com.fishbowl.app.FishbowlActivity"
+            android:name="dev.waadarsh.pocketfin.PocketfinActivity"
             android:exported="true"
-            android:label="@string/fishbowl_name"
+            android:label="@string/pocketfin_name"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar">
@@ -75,46 +75,46 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="com.fishbowl.app.ServerAdminActivity"
+            android:name="dev.waadarsh.pocketfin.ServerAdminActivity"
             android:exported="false"
             android:label="Your server"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
 
         <activity
-            android:name="com.fishbowl.app.ServerExtrasActivity"
+            android:name="dev.waadarsh.pocketfin.ServerExtrasActivity"
             android:exported="false"
             android:label="Your server"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
 
         <activity
-            android:name="com.fishbowl.app.JellyfinStorageActivity"
+            android:name="dev.waadarsh.pocketfin.JellyfinStorageActivity"
             android:exported="false"
             android:label="Media Storage"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
         <activity
-            android:name="com.fishbowl.app.importer.MovieImportActivity"
+            android:name="dev.waadarsh.pocketfin.importer.MovieImportActivity"
             android:exported="false"
             android:label="Movie Importer"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar">
             <intent-filter>
-                <action android:name="com.fishbowl.app.ACTION_REVIEW_IMPORT" />
+                <action android:name="dev.waadarsh.pocketfin.ACTION_REVIEW_IMPORT" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <activity
-            android:name="com.fishbowl.app.repair.MkvRepairActivity"
+            android:name="dev.waadarsh.pocketfin.repair.MkvRepairActivity"
             android:exported="false"
             android:label="MKV repair"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:theme="@style/Theme.Pocketfin.DayNight.NoActionBar" />
         <activity
-            android:name="com.fishbowl.app.JellyfinWebActivity"
+            android:name="dev.waadarsh.pocketfin.JellyfinWebActivity"
             android:exported="false"
-            android:label="Fishbowl Web"
+            android:label="Pocketfin Web"
             android:theme="@style/Theme.Pocketfin.Web"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection" />
 
@@ -131,18 +131,18 @@
 
 
 
-        <!-- Fishbowl Jellyfin Password Reset PIN Notification Copy Action -->
+        <!-- Pocketfin Jellyfin Password Reset PIN Notification Copy Action -->
         <receiver
-            android:name="com.fishbowl.app.CopyPinReceiver"
+            android:name="dev.waadarsh.pocketfin.CopyPinReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.fishbowl.app.ACTION_COPY_PIN" />
+                <action android:name="dev.waadarsh.pocketfin.ACTION_COPY_PIN" />
             </intent-filter>
         </receiver>
 
         <!-- Phase 10: Android Home Screen Widget Provider -->
         <receiver
-            android:name="com.fishbowl.app.widget.FishbowlWidgetProvider"
+            android:name="dev.waadarsh.pocketfin.widget.PocketfinWidgetProvider"
             android:label="Pocketfin"
             android:exported="true">
             <intent-filter>
@@ -150,10 +150,10 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/fishbowl_widget_info" />
+                android:resource="@xml/pocketfin_widget_info" />
         </receiver>
         <receiver
-            android:name="com.fishbowl.app.widget.FishbowlWidgetProvider$Small"
+            android:name="dev.waadarsh.pocketfin.widget.PocketfinWidgetProvider$Small"
             android:label="Pocketfin small"
             android:exported="true">
             <intent-filter>
@@ -164,7 +164,7 @@
                 android:resource="@xml/widget_info_small" />
         </receiver>
         <receiver
-            android:name="com.fishbowl.app.widget.FishbowlWidgetProvider$Large"
+            android:name="dev.waadarsh.pocketfin.widget.PocketfinWidgetProvider$Large"
             android:label="Pocketfin large"
             android:exported="true">
             <intent-filter>
@@ -179,7 +179,7 @@
 
         <!-- Starts the server after the phone restarts, when the owner has asked for that -->
         <receiver
-            android:name="com.fishbowl.app.BootReceiver"
+            android:name="dev.waadarsh.pocketfin.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -188,7 +188,7 @@
 
         <!-- Phase 9: Foreground service for background reliability and notification -->
         <service
-            android:name="com.fishbowl.app.JellyfinServerService"
+            android:name="dev.waadarsh.pocketfin.JellyfinServerService"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="false"
             android:exported="false">
@@ -199,24 +199,24 @@
 
         <!-- Native Android Quick Settings Tile (Jellyfin Server Controller) -->
         <service
-            android:name="com.fishbowl.app.ImportService"
+            android:name="dev.waadarsh.pocketfin.ImportService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
         <service
-            android:name="com.fishbowl.app.repair.MkvRepairService"
+            android:name="dev.waadarsh.pocketfin.repair.MkvRepairService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
         <service
-            android:name="com.fishbowl.app.UpdateService"
+            android:name="dev.waadarsh.pocketfin.UpdateService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
         <service
-            android:name="com.fishbowl.app.FishbowlQuickSettingsTileService"
+            android:name="dev.waadarsh.pocketfin.PocketfinQuickSettingsTileService"
             android:label="@string/quick_settings_tile_label"
-            android:icon="@drawable/ic_fishbowl_logo"
+            android:icon="@drawable/ic_pocketfin_logo"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true"
             tools:targetApi="n">

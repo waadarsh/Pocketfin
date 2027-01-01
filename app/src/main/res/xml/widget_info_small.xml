@@ -9,6 +9,6 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_small"
     android:previewLayout="@layout/widget_preview_small"
-    android:description="@string/fishbowl_widget_desc"
+    android:description="@string/pocketfin_widget_desc"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

@@ -53,3 +53,4 @@ website/
 
 # Private release signing key
 /keys/
+__pycache__/

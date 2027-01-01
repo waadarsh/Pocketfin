@@ -163,22 +163,22 @@ jobs:
       - name: Configure Production Signing Keystore
         id: keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.FISHBOWL_RELEASE_KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.FISHBOWL_RELEASE_KEY_ALIAS }}
-          STORE_PASS: ${{ secrets.FISHBOWL_RELEASE_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.FISHBOWL_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.POCKETFIN_RELEASE_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.POCKETFIN_RELEASE_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.POCKETFIN_RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.POCKETFIN_RELEASE_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "Configuring protected production release keystore from GitHub Secrets..."
-            KEYSTORE_FILE="$RUNNER_TEMP/fishbowl_release.keystore"
+            KEYSTORE_FILE="$RUNNER_TEMP/pocketfin_release.keystore"
             echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-            echo "FISHBOWL_RELEASE_KEYSTORE_PATH=$KEYSTORE_FILE" >> $GITHUB_ENV
-            echo "FISHBOWL_RELEASE_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
-            echo "FISHBOWL_RELEASE_STORE_PASSWORD=$STORE_PASS" >> $GITHUB_ENV
-            echo "FISHBOWL_RELEASE_KEY_PASSWORD=$KEY_PASS" >> $GITHUB_ENV
+            echo "POCKETFIN_RELEASE_KEYSTORE_PATH=$KEYSTORE_FILE" >> $GITHUB_ENV
+            echo "POCKETFIN_RELEASE_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "POCKETFIN_RELEASE_STORE_PASSWORD=$STORE_PASS" >> $GITHUB_ENV
+            echo "POCKETFIN_RELEASE_KEY_PASSWORD=$KEY_PASS" >> $GITHUB_ENV
             echo "configured=true" >> $GITHUB_OUTPUT
           else
-            echo "Error: FISHBOWL_RELEASE_KEYSTORE_BASE64 secret is not configured in GitHub Secrets." >&2
+            echo "Error: POCKETFIN_RELEASE_KEYSTORE_BASE64 secret is not configured in GitHub Secrets." >&2
             echo "Production releases must not be signed or published using public test keys." >&2
             exit 1
           fi
@@ -227,8 +227,8 @@ jobs:
       - name: Cleanup Temporary Keystore
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/fishbowl_release.keystore" ]; then
-            shred -u "$RUNNER_TEMP/fishbowl_release.keystore" 2>/dev/null || rm -f "$RUNNER_TEMP/fishbowl_release.keystore"
+          if [ -f "$RUNNER_TEMP/pocketfin_release.keystore" ]; then
+            shred -u "$RUNNER_TEMP/pocketfin_release.keystore" 2>/dev/null || rm -f "$RUNNER_TEMP/pocketfin_release.keystore"
           fi
 
       - name: Create GitHub Release & Upload Official Assets

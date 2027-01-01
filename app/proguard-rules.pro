@@ -15,4 +15,4 @@
 -dontoptimize
 
 # Started by the FFmpeg launcher with app_process, so nothing in the app refers to it
--keep class com.fishbowl.app.VideoPipe { public static void main(java.lang.String[]); }
+-keep class dev.waadarsh.pocketfin.VideoPipe { public static void main(java.lang.String[]); }

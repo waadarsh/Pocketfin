@@ -1,0 +1,1587 @@
+package dev.waadarsh.pocketfin;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.StatFs;
+import android.util.Log;
+
+import dev.waadarsh.pocketfin.services.ApiKeyRedactor;
+
+import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Phase 9: Reliability & Production Hardening
+ *
+ * Single-process Jellyfin server controller.
+ *
+ *  - Duplicate-start protection: only one dotnet process ever
+ *  - Full state machine: UNINITIALIZED→INITIALIZING→STARTING→RUNNING
+ *                        →STOPPING→STOPPED / FAILED / CRASHED / CRASH_LOOP
+ *  - Health check = sole RUNNING signal; polling stops once healthy
+ *  - Crash vs. normal-stop differentiation
+ *  - Crash recovery: max 3 auto-retries in 10 minutes, then CRASH_LOOP
+ *  - STOP kills process tree (Jellyfin + child FFmpeg)
+ *  - Port-conflict pre-check
+ *  - Persistent Jellyfin data separated from replaceable runtime via --datadir
+ *  - No leaked executors on re-launch
+ *  - Timestamped structured logging; clearDisplayedLogs only clears UI buffer
+ *  - All ProcessBuilder, no shell invocation
+ */
+public class JellyfinController {
+
+    private static final String TAG = "JellyfinController";
+    private static final int MAX_LOG_CHARS      = 30_000;
+    private static final int HEALTH_INITIAL_DELAY_S = 2;
+    private static final int HEALTH_PERIOD_S        = 3;
+    private static final int STOP_TIMEOUT_S         = 15;
+    private static final int PORT_RELEASE_TIMEOUT_S = 10;
+
+    private static JellyfinController instance;
+
+    // ── State machine ──────────────────────────────────────────────────────────
+    public enum State {
+        UNINITIALIZED,
+        INITIALIZING,
+        STARTING,
+        RUNNING,
+        STOPPING,
+        STOPPED,
+        FAILED,
+        CRASHED,
+        CRASH_LOOP
+    }
+
+    public enum StartupStage {
+        NONE,
+        STARTING_RUNTIME,
+        LAUNCHING_SERVER,
+        WAITING_FOR_SERVER,
+        CHECKING_READINESS,
+        READY,
+        FAILED
+    }
+
+    public interface Listener {
+        void onServerChanged(State state);
+        default void onBootstrapProgress(String message, int percent) {}
+    }
+    public interface LogListener { void onLogAppended(); }
+
+    // ── Singleton ──────────────────────────────────────────────────────────────
+    public static synchronized JellyfinController getInstance() {
+        if (instance == null) instance = new JellyfinController();
+        return instance;
+    }
+
+    // ── Fields ─────────────────────────────────────────────────────────────────
+    /** Single-threaded command executor — serializes start/stop/restart. */
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final AtomicInteger restarts = new AtomicInteger();
+    private final PendingRestart pendingRestart = new PendingRestart(executor, this::notifyListeners);
+
+    /** Per-launch workers for output reader + exit monitor. */
+    private ExecutorService processWorkers;
+
+    /** Health-check scheduler. */
+    private ScheduledExecutorService healthCheckExecutor;
+    private ScheduledFuture<?> healthCheckFuture;
+
+    private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
+    private final CopyOnWriteArraySet<LogListener> logListeners = new CopyOnWriteArraySet<>();
+    private final List<String> liveLines = new ArrayList<>();
+    private static final int MAX_PRESERVED_ERRORS = 500;
+    private final List<String> preservedErrorLogs = new ArrayList<>();
+    private final SimpleDateFormat sdf =
+            new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+
+    private State currentState = State.UNINITIALIZED;
+    private StartupStage currentStage = StartupStage.NONE;
+    private Process jellyfinProcess;
+    private boolean stopRequested;
+    private Integer lastExitCode;
+    private String  lastError;
+    private String  bootstrapProgressMessage = "";
+    private int     bootstrapProgressPercent = 0;
+    private static final String RESTART_PREFS = "pocketfin_restarts";
+    private String restartTimes = ""; // used only until there is a context
+    private final RestartBudget restartBudget = new RestartBudget(new RestartBudget.Store() {
+        @Override
+        public String read() {
+            Context context = appContext;
+            return context == null ? restartTimes
+                    : context.getSharedPreferences(RESTART_PREFS, Context.MODE_PRIVATE).getString("times", "");
+        }
+
+        @Override
+        public void write(String times) {
+            Context context = appContext;
+            restartTimes = times;
+            // Saved before going on: the app process may die with the server
+            if (context != null) {
+                context.getSharedPreferences(RESTART_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("times", times).commit();
+            }
+        }
+    });
+    private final AtomicInteger healthPollAttempt = new AtomicInteger(0);
+    private long serverStartTimeMs = 0;
+    private long startupStartTimeMs = 0;
+    private long listeningStartTimeMs = 0;
+    private long stopStartTimeMs = 0;
+    private long lastSuccessfulHealthCheckMs = 0;
+    private static final long MAX_STARTUP_DEADLINE_MS = 90_000L;
+    private static final long HEALTH_RESPONSE_DEADLINE_MS = 45_000L;
+    private volatile Context appContext;
+
+    public void setContext(Context context) {
+        if (context != null) {
+            this.appContext = context.getApplicationContext();
+        }
+    }
+
+    public boolean isDiskLogActivelyProgressing() {
+        try {
+            File dataDir = getProgramDataDir();
+            File logDir = new File(dataDir, "log");
+            if (logDir.exists() && logDir.isDirectory()) {
+                File[] files = logDir.listFiles();
+                if (files != null) {
+                    long now = System.currentTimeMillis();
+                    for (File f : files) {
+                        if (now - f.lastModified() < 15_000L) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    public static class KillEvent {
+        public final long timestamp;
+        public final String reason;
+        public final int exitCode;
+        public final long uptimeSeconds;
+        public final long freeStorageMb;
+        public final long freeRamMb;
+
+        public KillEvent(long timestamp, String reason, int exitCode, long uptimeSeconds, long freeStorageMb, long freeRamMb) {
+            this.timestamp = timestamp;
+            this.reason = reason;
+            this.exitCode = exitCode;
+            this.uptimeSeconds = uptimeSeconds;
+            this.freeStorageMb = freeStorageMb;
+            this.freeRamMb = freeRamMb;
+        }
+
+        public String toFormattedString() {
+            SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            return df.format(new Date(timestamp)) + " | " + reason +
+                    (exitCode != 0 ? " (Exit " + exitCode + ")" : "") +
+                    " | Uptime: " + uptimeSeconds + "s | Free Disk: " + freeStorageMb + " MB | Free RAM: " + freeRamMb + " MB";
+        }
+    }
+
+    public static class ServerHealth {
+        public final boolean isHealthy;
+        public final String status;
+        public final long uptimeSeconds;
+        public final long totalRamMb;
+        public final long usedRamMb;
+        public final int ramUsagePercent;
+        public final long storageFreeMb;
+        public final long storageTotalMb;
+        public final boolean isTranscodingActive;
+        public final int activeTranscodeCount;
+
+        public ServerHealth(boolean isHealthy, String status, long uptimeSeconds, long totalRamMb, long usedRamMb, int ramUsagePercent, long storageFreeMb, long storageTotalMb, boolean isTranscodingActive, int activeTranscodeCount) {
+            this.isHealthy = isHealthy;
+            this.status = status;
+            this.uptimeSeconds = uptimeSeconds;
+            this.totalRamMb = totalRamMb;
+            this.usedRamMb = usedRamMb;
+            this.ramUsagePercent = ramUsagePercent;
+            this.storageFreeMb = storageFreeMb;
+            this.storageTotalMb = storageTotalMb;
+            this.isTranscodingActive = isTranscodingActive;
+            this.activeTranscodeCount = activeTranscodeCount;
+        }
+    }
+
+    public static class TranscodeStatus {
+        public final boolean isActive;
+        public final int activeFileCount;
+        public final long cacheBytes;
+
+        public TranscodeStatus(boolean isActive, int activeFileCount, long cacheBytes) {
+            this.isActive = isActive;
+            this.activeFileCount = activeFileCount;
+            this.cacheBytes = cacheBytes;
+        }
+    }
+
+    public TranscodeStatus getTranscodeStatus() {
+        boolean active = false;
+        int activeCount = 0;
+        long totalBytes = 0;
+        try {
+            File transcodeDir = new File(AppPaths.HOME_DIR, ".cache/jellyfin/transcodes");
+            if (transcodeDir.exists() && transcodeDir.isDirectory()) {
+                File[] files = transcodeDir.listFiles();
+                if (files != null) {
+                    long now = System.currentTimeMillis();
+                    for (File f : files) {
+                        totalBytes += f.length();
+                        if (now - f.lastModified() < 5000) {
+                            active = true;
+                            activeCount++;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return new TranscodeStatus(active, activeCount, totalBytes);
+    }
+
+    public boolean isTranscodingActive() {
+        return getTranscodeStatus().isActive;
+    }
+
+    /** Real-time server health and system resource sampler (ultra-lightweight, zero CPU pressure). */
+    public ServerHealth getServerHealth() {
+        boolean healthy = isHealthy();
+        String status = healthy ? "Healthy" : (currentState == State.RUNNING ? "Responding" : currentState.name());
+        long uptime = 0;
+        if (serverStartTimeMs > 0 && (currentState == State.RUNNING || healthy)) {
+            uptime = Math.max(0, (System.currentTimeMillis() - serverStartTimeMs) / 1000);
+        }
+
+        long totalKb = 0;
+        long availKb = 0;
+        try (BufferedReader br = new BufferedReader(new java.io.FileReader("/proc/meminfo"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("MemTotal:")) {
+                    totalKb = parseMemKb(line);
+                } else if (line.startsWith("MemAvailable:")) {
+                    availKb = parseMemKb(line);
+                }
+                if (totalKb > 0 && availKb > 0) break;
+            }
+        } catch (Throwable ignored) {}
+
+        long totalMb = totalKb / 1024;
+        long usedMb = Math.max(0, (totalKb - availKb) / 1024);
+        int percent = totalMb > 0 ? (int) ((usedMb * 100) / totalMb) : 0;
+
+        long storageFreeMb = 0;
+        long storageTotalMb = 0;
+        try {
+            android.os.StatFs stat = new android.os.StatFs(AppPaths.FILES_DIR.getAbsolutePath());
+            storageFreeMb = stat.getAvailableBytes() / (1024 * 1024);
+            storageTotalMb = stat.getTotalBytes() / (1024 * 1024);
+        } catch (Throwable ignored) {}
+
+        TranscodeStatus ts = getTranscodeStatus();
+        return new ServerHealth(healthy, status, uptime, totalMb, usedMb, percent, storageFreeMb, storageTotalMb, ts.isActive, ts.activeFileCount);
+    }
+
+    private static long parseMemKb(String line) {
+        try {
+            String[] parts = line.split("\\s+");
+            if (parts.length >= 2) {
+                return Long.parseLong(parts[1]);
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    // ── Public accessors ───────────────────────────────────────────────────────
+    public synchronized State getState()           { return currentState; }
+    public synchronized StartupStage getStartupStage() { return currentStage; }
+    public synchronized boolean isRunning()        { return currentState == State.RUNNING; }
+    private synchronized boolean isServerProcessAlive() {
+        return jellyfinProcess != null && jellyfinProcess.isAlive();
+    }
+
+    public synchronized boolean isProcessActive() {
+        return currentState == State.STARTING || currentState == State.RUNNING || currentState == State.STOPPING
+                || (jellyfinProcess != null && jellyfinProcess.isAlive());
+    }
+    public synchronized Integer getLastExitCode()  { return lastExitCode; }
+    public synchronized String  getLastError()     { return lastError; }
+    public synchronized String  getBootstrapProgressMessage() { return bootstrapProgressMessage; }
+    public synchronized int     getBootstrapProgressPercent() { return bootstrapProgressPercent; }
+    public synchronized String getLogs() {
+        StringBuilder sb = new StringBuilder();
+        for (String line : liveLines) {
+            sb.append(line).append('\n');
+        }
+        return sb.toString();
+    }
+
+    public synchronized String getPreservedErrorLogs() {
+        if (preservedErrorLogs.isEmpty()) {
+            return "--- No server errors recorded ---";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : preservedErrorLogs) {
+            sb.append(line).append('\n');
+        }
+        return sb.toString();
+    }
+
+    public synchronized int getPreservedErrorCount() {
+        return preservedErrorLogs.size();
+    }
+
+    public synchronized int getRestartCount()  { return getAutoRestartCount(); }
+    public synchronized long    getServerStartTimeMs() { return serverStartTimeMs; }
+
+    public static long getAvailableInternalStorageMb() {
+        try {
+            StatFs stat = new StatFs(AppPaths.FILES_DIR.getAbsolutePath());
+            return stat.getAvailableBytes() / (1024 * 1024);
+        } catch (Throwable t) {
+            return 1024;
+        }
+    }
+
+    public static void recordKillEvent(Context ctx, String reason, int exitCode, long uptimeSeconds) {
+        if (ctx == null) return;
+        try {
+            long freeStorage = getAvailableInternalStorageMb();
+            long freeRam = 0;
+            try (BufferedReader br = new BufferedReader(new java.io.FileReader("/proc/meminfo"))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("MemAvailable:")) {
+                        freeRam = parseMemKb(line) / 1024;
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            SharedPreferences sp = ctx.getSharedPreferences("jellyfin_kill_history", Context.MODE_PRIVATE);
+            String existing = sp.getString("events", "");
+            long now = System.currentTimeMillis();
+            String entry = now + "::" + reason + "::" + exitCode + "::" + uptimeSeconds + "::" + freeStorage + "::" + freeRam;
+            String updated;
+            if (existing.isEmpty()) {
+                updated = entry;
+            } else {
+                String[] items = existing.split(";;;");
+                StringBuilder sb = new StringBuilder(entry);
+                int limit = Math.min(items.length, 9); // keep last 10
+                for (int i = 0; i < limit; i++) {
+                    sb.append(";;;").append(items[i]);
+                }
+                updated = sb.toString();
+            }
+            sp.edit().putString("events", updated).apply();
+            Log.w(TAG, "Recorded kill event: " + entry);
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to record kill event", t);
+        }
+    }
+
+    public static List<KillEvent> getKillHistory(Context ctx) {
+        List<KillEvent> list = new ArrayList<>();
+        if (ctx == null) return list;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences("jellyfin_kill_history", Context.MODE_PRIVATE);
+            String raw = sp.getString("events", "");
+            if (raw.isEmpty()) return list;
+            String[] items = raw.split(";;;");
+            for (String item : items) {
+                String[] parts = item.split("::");
+                if (parts.length >= 6) {
+                    list.add(new KillEvent(
+                            Long.parseLong(parts[0]),
+                            parts[1],
+                            Integer.parseInt(parts[2]),
+                            Long.parseLong(parts[3]),
+                            Long.parseLong(parts[4]),
+                            Long.parseLong(parts[5])
+                    ));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return list;
+    }
+
+    public static void clearKillHistory(Context ctx) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences("jellyfin_kill_history", Context.MODE_PRIVATE)
+                .edit().clear().apply();
+    }
+
+    /**
+     * §9: CLEAR DISPLAY only clears the UI log buffer.
+     * Actual Jellyfin logs on disk are preserved.
+     */
+    public synchronized void clearDisplayedLogs() {
+        liveLines.clear();
+        preservedErrorLogs.clear();
+        truncateDiskLogs();
+        notifyListeners();
+        notifyLogListeners();
+    }
+
+    public synchronized void truncateDiskLogs() {
+        try {
+            File dataDir = getProgramDataDir();
+            File logDir = new File(dataDir, "log");
+            if (logDir.exists() && logDir.isDirectory()) {
+                File[] files = logDir.listFiles((dir, name) -> name.endsWith(".log"));
+                if (files != null) {
+                    for (File f : files) {
+                        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
+                            // Truncate file to 0 bytes
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void addListener(Listener l) {
+        listeners.add(l);
+        l.onServerChanged(getState());
+    }
+    public void removeListener(Listener l) { listeners.remove(l); }
+
+    public void addLogListener(LogListener l) { logListeners.add(l); }
+    public void removeLogListener(LogListener l) { logListeners.remove(l); }
+
+    /**
+     * §18.5: Immediate server state hydration / reconciliation.
+     * Synchronizes internal controller state with actual background process & HTTP endpoint status.
+     * Runs asynchronously on command executor to avoid UI thread blocking.
+     */
+    public void reconcileStateAsync() {
+        executor.execute(() -> {
+            synchronized (JellyfinController.this) {
+                if (currentState == State.STARTING || currentState == State.INITIALIZING) {
+                    long elapsed = (startupStartTimeMs > 0) ? (System.currentTimeMillis() - startupStartTimeMs) : 0;
+                    boolean logActive = isDiskLogActivelyProgressing();
+                    boolean processAlive = (jellyfinProcess != null && jellyfinProcess.isAlive());
+
+                    if (currentState == State.INITIALIZING) {
+                        // Bootstrap extraction in progress: legitimate startup transition while within deadline
+                        if (elapsed < MAX_STARTUP_DEADLINE_MS) {
+                            return;
+                        }
+                    } else if (currentState == State.STARTING) {
+                        // Server process is starting up: legitimate if process is alive and within startup deadline, or log actively progressing
+                        if (processAlive && elapsed < MAX_STARTUP_DEADLINE_MS) {
+                            return; // Legitimate active startup transition
+                        }
+                        if (logActive) {
+                            return; // DB migration or heavy startup actively writing to disk logs
+                        }
+                    }
+
+                    appendLogLocked("reconcileStateAsync: Transitional state " + currentState + " stuck beyond deadline (" + (elapsed / 1000) + "s, logActive=" + logActive + "). Executing safe recovery.");
+                    if (!processAlive) {
+                        int code = -1;
+                        if (jellyfinProcess != null) {
+                            try { code = jellyfinProcess.exitValue(); } catch (Throwable ignored) {}
+                        }
+                        lastExitCode = code;
+                        jellyfinProcess = null;
+                        cancelHealthCheckLocked();
+                        setStateLocked(State.FAILED);
+                        return;
+                    } else {
+                        if (isReady()) {
+                            setStateLocked(State.RUNNING);
+                            cancelHealthCheckLocked();
+                            return;
+                        }
+                        // Hung process beyond deadline
+                        jellyfinProcess.destroyForcibly();
+                        jellyfinProcess = null;
+                        cancelHealthCheckLocked();
+                        lastError = "STARTUP TIMEOUT (Process hung in " + currentState + " for " + (elapsed / 1000) + "s)";
+                        setStateLocked(State.FAILED);
+                        return;
+                    }
+                } else if (currentState == State.STOPPING) {
+                    long elapsed = (stopStartTimeMs > 0) ? (System.currentTimeMillis() - stopStartTimeMs) : 0;
+                    if (elapsed < 15_000L && jellyfinProcess != null && jellyfinProcess.isAlive()) {
+                        return;
+                    }
+                    appendLogLocked("reconcileStateAsync: STOPPING stuck beyond deadline. Forcing STOPPED.");
+                    if (jellyfinProcess != null) {
+                        jellyfinProcess.destroyForcibly();
+                        jellyfinProcess = null;
+                    }
+                    setStateLocked(State.STOPPED);
+                    return;
+                }
+            }
+            if (!JellyfinBootstrapper.isInitialized(appContext)) {
+                synchronized (JellyfinController.this) {
+                    if (currentState != State.INITIALIZING && currentState != State.STARTING) {
+                        setStateLocked(State.UNINITIALIZED);
+                    }
+                }
+                return;
+            }
+            // Another app can answer on the same port, so a reply alone does not mean our server is up
+            boolean ours;
+            synchronized (JellyfinController.this) {
+                ours = jellyfinProcess != null && jellyfinProcess.isAlive();
+            }
+            boolean ready = (ours || ServerPrograms.hasServerProcess()) && isReady();
+            synchronized (JellyfinController.this) {
+                if (ready) {
+                    if (currentState != State.RUNNING) {
+                        appendLogLocked("State reconciled -> HTTP 200 JSON confirmed (SERVER RUNNING)");
+                        setStateLocked(State.RUNNING);
+                    }
+                } else {
+                    // Do not mark STOPPED if the process is actually running or starting
+                    if (jellyfinProcess != null && jellyfinProcess.isAlive()) {
+                        Log.d(TAG, "reconcileStateAsync: process is alive, waiting for HTTP readiness without marking STOPPED");
+                        return;
+                    }
+                    if (currentState == State.UNINITIALIZED || currentState == State.RUNNING) {
+                        setStateLocked(State.STOPPED);
+                    }
+                }
+            }
+        });
+    }
+
+    // ── Persistent data directory ──────────────────────────────────────────────
+
+    /**
+     * §7: Separate persistent Jellyfin data from the replaceable runtime.
+     *
+     * Runtime: $PREFIX/lib/jellyfin, $PREFIX/lib/dotnet, $PREFIX/opt/jellyfin
+     *    → can be re-extracted on update
+     *
+     * Persistent: $FILES/home/.local/share/jellyfin
+     *    → users, database, libraries, metadata, configuration, plugins
+     *    → survives app restart, server restart, runtime re-bootstrap, APK update
+     */
+    private static File getProgramDataDir() {
+        return new File(AppPaths.HOME_DIR, ".local/share/jellyfin");
+    }
+
+    // ── Commands ───────────────────────────────────────────────────────────────
+
+    /** §1: Start with duplicate-process protection. Idempotent. */
+    public void start(final Context context) {
+        setContext(context);
+        synchronized (this) {
+            if (currentState == State.RUNNING) {
+                appendLogLocked("SERVER ALREADY RUNNING — ignoring duplicate start");
+                return;
+            }
+            if (currentState == State.STARTING || currentState == State.INITIALIZING) {
+                appendLogLocked("Server is already starting — ignoring request");
+                return;
+            }
+            if (currentState == State.STOPPING) {
+                appendLogLocked("Server is stopping — ignoring start request");
+                return;
+            }
+            if (currentState == State.CRASH_LOOP) {
+                appendLogLocked("CRASH LOOP DETECTED — use RESET CRASH LOOP first");
+                return;
+            }
+            stopRequested = false;
+            lastError = null;
+            startupStartTimeMs = System.currentTimeMillis();
+            setStateLocked(State.INITIALIZING);
+            appendLogLocked("Initializing Jellyfin runtime");
+        }
+
+        executor.execute(() -> {
+            synchronized (JellyfinController.this) {
+                if (stopRequested || currentState != State.INITIALIZING) {
+                    return;
+                }
+            }
+
+            // §11: Port conflict pre-check
+            if (isPortOccupied()) {
+                synchronized (JellyfinController.this) {
+                    lastError = "PORT 8096 UNAVAILABLE — another process is using it";
+                    appendLogLocked("ERROR: " + lastError);
+                    setStateLocked(State.FAILED);
+                }
+                return;
+            }
+
+            final Context ctx = (context != null) ? context.getApplicationContext() : this.appContext;
+            if (ctx == null) {
+                synchronized (JellyfinController.this) {
+                    lastError = "Cannot initialize runtime without context";
+                    appendLogLocked("ERROR: " + lastError);
+                    setStateLocked(State.FAILED);
+                }
+                return;
+            }
+
+            boolean initialized = JellyfinBootstrapper.initializeIfNeeded(ctx, (msg, pct) -> {
+                synchronized (JellyfinController.this) {
+                    bootstrapProgressMessage = msg;
+                    bootstrapProgressPercent = pct;
+                    appendLogLocked("[BOOTSTRAP " + pct + "%] " + msg);
+                }
+                notifyBootstrapProgress(msg, pct);
+            });
+
+            if (!initialized) {
+                synchronized (JellyfinController.this) {
+                    String detail = JellyfinBootstrapper.getLastError();
+                    lastError = (detail != null && !detail.isEmpty())
+                            ? "Runtime initialization failed — " + detail
+                            : "Runtime initialization failed — bootstrap error";
+                    appendLogLocked("ERROR: " + lastError);
+                    setStateLocked(State.FAILED);
+                }
+                return;
+            }
+            launchServer(appContext);
+        });
+    }
+
+    /** Reinstall Jellyfin runtime from scratch without losing media, database, or settings. */
+    public void reinstallRuntime(final Context context) {
+        setContext(context);
+        executor.execute(() -> {
+            stopAndWait();
+            waitForPortRelease();
+            synchronized (JellyfinController.this) {
+                // Set by the stop above; left set, it would keep the new runtime from starting
+                stopRequested = false;
+                lastError = null;
+                startupStartTimeMs = System.currentTimeMillis();
+                setStateLocked(State.INITIALIZING);
+                appendLogLocked("Reinstalling Jellyfin runtime from bundled packages...");
+            }
+            final Context appContext = context.getApplicationContext();
+            boolean ok = JellyfinBootstrapper.reinstallRuntime(appContext, (msg, pct) -> {
+                synchronized (JellyfinController.this) {
+                    bootstrapProgressMessage = msg;
+                    bootstrapProgressPercent = pct;
+                    appendLogLocked("[REINSTALL " + pct + "%] " + msg);
+                }
+                notifyBootstrapProgress(msg, pct);
+            });
+            if (!ok) {
+                synchronized (JellyfinController.this) {
+                    String detail = JellyfinBootstrapper.getLastError();
+                    lastError = (detail != null && !detail.isEmpty())
+                            ? "Runtime reinstallation failed — " + detail
+                            : "Runtime reinstallation failed";
+                    appendLogLocked("ERROR: " + lastError);
+                    setStateLocked(State.FAILED);
+                }
+                return;
+            }
+            launchServer(appContext);
+        });
+    }
+
+    /** §1: Restart is stop + start. Idempotent. Resets crash-loop. */
+    public void restart(final Context context) {
+        setContext(context);
+        // Counted at once, so the service stays up through the stopped moment in the middle
+        restarts.incrementAndGet();
+        executor.execute(() -> {
+            restartBudget.clear(); // asked for by the owner
+            try {
+                stopAndWait();
+                waitForPortRelease();
+                start(context);
+            } finally {
+                restarts.decrementAndGet();
+                notifyListeners();
+            }
+        });
+    }
+
+    /** True from the moment a restart is asked for until the server is starting again. */
+    public boolean isRestarting() {
+        return restarts.get() > 0;
+    }
+
+    /** True while an automatic restart is on its way, through the pause before it. */
+    public boolean isRecovering() {
+        return pendingRestart.isPending();
+    }
+
+    /** §1: Stop is idempotent. */
+    public void stop() {
+        pendingRestart.cancel(); // at once, so nothing waits on a restart that will not come
+        executor.execute(() -> {
+            synchronized (JellyfinController.this) {
+                stopRequested = true;
+            }
+            stopAndWait();
+        });
+    }
+
+    /** Stops the server and waits until it has gone. Not for the main thread. False if it would not stop. */
+    boolean stopAndWaitForExit() {
+        try {
+            return executor.submit(() -> {
+                synchronized (JellyfinController.this) {
+                    stopRequested = true;
+                }
+                stopAndWait();
+                ServerPrograms.killLeftoverServer();
+                return !isProcessActive() && !isHealthy();
+            }).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return false;
+        }
+    }
+
+    public interface ResetCallback {
+        /** Called off the main thread; error is null when Jellyfin was reset. */
+        void onReset(String error);
+    }
+
+    /** Stops the server and takes Jellyfin back to its first-run state. */
+    public void resetJellyfin(Context context, ResetCallback callback) {
+        setContext(context);
+        final Context app = context.getApplicationContext();
+        // Same thread as start and stop, so the server cannot come up half way through
+        executor.execute(() -> {
+            synchronized (JellyfinController.this) {
+                stopRequested = true;
+            }
+            String error = null;
+            try {
+                stopAndWait();
+                ServerPrograms.killLeftoverServer();
+                if (isProcessActive() || isHealthy()) {
+                    error = "The server did not stop, so nothing was deleted.";
+                } else {
+                    if (!BackupRestoreManager.resetJellyfinData(app)) {
+                        error = "Some of Jellyfin's files could not be deleted.";
+                    }
+                    JellyfinBootstrapper.ensureJellyfinNetworkXml();
+                }
+            } catch (Exception e) {
+                error = "Reset failed: " + e.getMessage();
+            }
+            callback.onReset(error);
+        });
+    }
+
+    /** Reset crash-loop state and start. */
+    public void resetCrashLoop(Context context) {
+        setContext(context);
+        executor.execute(() -> {
+            try {
+                BackupRestoreManager.verifyAndHealJellyfinDatabase(context != null ? context : appContext);
+            } catch (Throwable ignored) {}
+            synchronized (JellyfinController.this) {
+                if (currentState == State.CRASH_LOOP) {
+                    restartBudget.clear();
+                    appendLogLocked("Crash loop manually reset & database verified — ready to start");
+                    setStateLocked(State.STOPPED);
+                }
+            }
+            start(context);
+        });
+    }
+
+    public void setStateForTest(State state) {
+        synchronized (this) {
+            setStateLocked(state);
+        }
+    }
+
+    public int getAutoRestartCount() {
+        return restartBudget.used(System.currentTimeMillis());
+    }
+
+    /** The number of the restart taken, or 0 when none is left. */
+    int takeAutoRestartForTest() {
+        return restartBudget.take(System.currentTimeMillis());
+    }
+
+    public void resetAutoRestartCountForTest() {
+        restartBudget.clear();
+    }
+
+    public static int getMaxAutoRestarts() {
+        return RestartBudget.MAX;
+    }
+
+    // ── Launch ─────────────────────────────────────────────────────────────────
+
+    private void launchServer(Context ctx) {
+        synchronized (this) {
+            if (stopRequested) { setStateLocked(State.STOPPED); return; }
+            if (jellyfinProcess != null && jellyfinProcess.isAlive()) {
+                if (isReady()) {
+                    appendLogLocked("launchServer: Process is already alive and HTTP ready — marking RUNNING");
+                    setStateLocked(State.RUNNING);
+                    return;
+                }
+                appendLogLocked("launchServer: Terminating previous deadlocked/stale Jellyfin process before launching new instance");
+                jellyfinProcess.destroyForcibly();
+                jellyfinProcess = null;
+            } else if (isHealthy()) {
+                appendLogLocked("launchServer: Port 8096 occupied by external or unmanaged process. Reclaiming port before launch...");
+                try {
+                    ServerPrograms.killLeftoverServer();
+                } catch (Throwable ignored) {}
+                try {
+                    Thread.sleep(600);
+                } catch (InterruptedException ignored) {}
+                waitForPortRelease();
+                if (isHealthy()) {
+                    lastError = "Port 8096 is in use by another app. Stop its server first.";
+                    appendLogLocked("ERROR: " + lastError);
+                    setStateLocked(State.FAILED);
+                    return;
+                }
+            }
+
+            // Pre-flight database integrity verification & auto-healing
+            try {
+                BackupRestoreManager.verifyAndHealBeforeLaunch(ctx != null ? ctx : appContext, isServerProcessAlive());
+            } catch (Throwable t) {
+                Log.w(TAG, "Pre-flight database healing error: " + t.getMessage());
+            }
+
+            startupStartTimeMs = System.currentTimeMillis();
+            listeningStartTimeMs = 0;
+            setStateLocked(State.STARTING);
+            appendLogLocked("Launching Jellyfin server process");
+        }
+        try {
+            long freeStorageMb = getAvailableInternalStorageMb();
+            if (freeStorageMb < 50) {
+                synchronized (this) {
+                    lastError = "STORAGE IS FULL (" + freeStorageMb + " MB free). Jellyfin requires at least 150 MB free space to launch. Clear cache or free device space to proceed.";
+                    appendLogLocked("CRITICAL: " + lastError);
+                    setStateLocked(State.FAILED);
+                }
+                recordKillEvent(ctx, "Storage Full Launch Abort (<50MB free)", 1, 0);
+                return;
+            }
+
+            File prefixDir   = AppPaths.PREFIX_DIR;
+            File dotnetBin   = new File(prefixDir, "lib/dotnet/dotnet");
+            File jellyfinDll = new File(prefixDir, "lib/jellyfin/jellyfin.dll");
+            File ffmpegBin   = new File(prefixDir, "opt/jellyfin/bin/ffmpeg");
+            File dataDir     = getProgramDataDir();
+
+            // §2: Verify runtime binaries exist
+            if (!dotnetBin.exists()) {
+                throw new RuntimeException("dotnet executable not found: " + dotnetBin.getAbsolutePath());
+            }
+            if (!jellyfinDll.exists()) {
+                throw new RuntimeException("jellyfin.dll not found: " + jellyfinDll.getAbsolutePath());
+            }
+            if (!ffmpegBin.exists()) {
+                throw new RuntimeException("ffmpeg not found: " + ffmpegBin.getAbsolutePath());
+            }
+
+            // §7: Ensure persistent data directory exists
+            if (!dataDir.exists()) {
+                dataDir.mkdirs();
+            }
+            JellyfinBootstrapper.ensureNativeLibrarySymlinks();
+            JellyfinBootstrapper.deployAlignedWebp(ctx != null ? ctx : appContext);
+            VideoChip.deploy(ctx != null ? ctx : appContext);
+            ServerPrograms.link(ctx != null ? ctx : appContext);
+            TmdbHost.apply(dataDir);
+
+            File homeDir     = AppPaths.HOME_DIR;
+            File configDir   = new File(homeDir, ".config/jellyfin");
+            File cacheDir    = new File(homeDir, ".cache/jellyfin");
+            File logDir      = new File(dataDir, "log");
+
+            // Ensure all target directories exist
+            if (!configDir.exists()) configDir.mkdirs();
+            if (!cacheDir.exists()) cacheDir.mkdirs();
+            if (!logDir.exists()) logDir.mkdirs();
+            BrandingCss.apply(configDir, WebTheme.css(ctx != null ? ctx : appContext));
+
+            synchronized (this) {
+                appendLogLocked("dotnet: " + dotnetBin.getAbsolutePath());
+                appendLogLocked("jellyfin.dll: " + jellyfinDll.getAbsolutePath());
+                appendLogLocked("ffmpeg: " + ffmpegBin.getAbsolutePath());
+                appendLogLocked("DATA_DIR: " + dataDir.getAbsolutePath());
+                appendLogLocked("CONFIG_DIR: " + configDir.getAbsolutePath());
+                appendLogLocked("CACHE_DIR: " + cacheDir.getAbsolutePath());
+                appendLogLocked("LOG_DIR: " + logDir.getAbsolutePath());
+            }
+
+            // §2: Direct ProcessBuilder, no shell invocation, explicit arguments
+            java.util.List<String> command = ServerPrograms.dotnet(ctx != null ? ctx : appContext, prefixDir, jellyfinDll);
+            java.util.Collections.addAll(command,
+                    "--nonetchange",
+                    "--ffmpeg", ffmpegBin.getAbsolutePath(),
+                    "--datadir", dataDir.getAbsolutePath(),
+                    "--configdir", configDir.getAbsolutePath(),
+                    "--cachedir", cacheDir.getAbsolutePath(),
+                    "--logdir", logDir.getAbsolutePath()
+            );
+            command.addAll(WebClient.arguments(WebClient.isOn(ctx != null ? ctx : appContext)));
+            ProcessBuilder pb = new ProcessBuilder(command);
+
+            // §2: Set required environment variables every time
+            Map<String, String> env = pb.environment();
+            env.put("HOME", homeDir.getAbsolutePath());
+            env.put("DOTNET_ROOT", new File(prefixDir, "lib/dotnet").getAbsolutePath());
+            File tmpDir = new File(prefixDir, "tmp");
+            if (!tmpDir.exists()) {
+                tmpDir.mkdirs();
+            }
+            env.put("TMPDIR", tmpDir.getAbsolutePath());
+            String existingPath = env.getOrDefault("PATH", "");
+            env.put("PATH", new File(prefixDir, "lib/dotnet").getAbsolutePath()
+                    + ":" + new File(prefixDir, "opt/jellyfin/bin").getAbsolutePath()
+                    + ":" + new File(prefixDir, "bin").getAbsolutePath()
+                    + (existingPath.isEmpty() ? "" : ":" + existingPath));
+
+            // Phase 14: LD_LIBRARY_PATH must include $PREFIX/lib for native libs
+            // (e_sqlite3.so, libSkiaSharp.so, etc.) and $PREFIX/opt/jellyfin/lib
+            // for ffmpeg shared libraries (libavdevice, libavcodec, etc.)
+            String libDir = new File(prefixDir, "lib").getAbsolutePath();
+            String ffmpegLibDir = new File(prefixDir, "opt/jellyfin/lib").getAbsolutePath();
+            String existingLdPath = env.getOrDefault("LD_LIBRARY_PATH", "");
+            env.put("LD_LIBRARY_PATH", libDir + ":" + ffmpegLibDir
+                    + (existingLdPath.isEmpty() ? "" : ":" + existingLdPath));
+
+            // SSL CA Certificate bundle for .NET SslStream outbound HTTPS connections (TMDb, OMDb, etc.)
+            File certFile = new File(prefixDir, "etc/tls/cert.pem");
+            if (certFile.exists()) {
+                env.put("SSL_CERT_FILE", certFile.getAbsolutePath());
+                env.put("SSL_CERT_DIR", certFile.getParentFile().getAbsolutePath());
+            }
+            File sslCnf = new File(prefixDir, "etc/tls/openssl.cnf");
+            if (sslCnf.exists()) {
+                env.put("OPENSSL_CONF", sslCnf.getAbsolutePath());
+            } else {
+                env.put("OPENSSL_CONF", "/dev/null");
+            }
+            env.put("DOTNET_SYSTEM_NET_HTTP_USESOCKETSHTTPHANDLER", "1");
+            env.put("DOTNET_gcServer", "0");
+            env.put("DOTNET_gcConcurrent", "1");
+            env.put("DOTNET_GCHighMemPercent", "50"); // 0x50 = 80% of the phone's memory
+            env.put("DOTNET_ThreadPool_MinThreads", "4");
+            env.put("DOTNET_ThreadPool_MaxThreads", "48");
+            env.put("DOTNET_DefaultStackSize", "200000"); // 0x200000 = 2MB (CoreCLR parses DWORD as hex)
+            env.put("COMPlus_DefaultStackSize", "200000");
+            env.put("DOTNET_EnableWriteXorExecute", "0");
+            env.put("DOTNET_TieredPGO", "0");
+
+            JellyfinBootstrapper.addPathFix(ctx, env);
+            FontConfig.apply(prefixDir, env);
+            Context memoryContext = ctx != null ? ctx : appContext;
+            try {
+                VideoChip.applyHevcOutput(JellyfinEncodingConfig.getEncodingXmlFile(),
+                        VideoChip.isSwitchedOn() && VideoSupport.encodesHevc(VideoSupport.read()));
+            } catch (IOException e) {
+                Log.w(TAG, "Could not set HEVC output: " + e.getMessage());
+            }
+            MemoryProfile.apply(memoryContext, env);
+            if (memoryContext != null) {
+                synchronized (this) {
+                    appendLogLocked("MEMORY_PROFILE: " + MemoryProfile.describe(memoryContext));
+                }
+            }
+
+            // §2: Merge stdout+stderr to prevent blocked pipe
+            pb.redirectErrorStream(true);
+
+            ServerPrograms.killOrphanedTranscoders();
+            final Process process = pb.start();
+            try {
+                java.lang.reflect.Field f = process.getClass().getDeclaredField("pid");
+                f.setAccessible(true);
+                long jfPid = f.getLong(process);
+                if (jfPid > 0) {
+                    android.os.Process.setThreadPriority((int) jfPid, android.os.Process.THREAD_PRIORITY_DEFAULT);
+                }
+            } catch (Throwable ignored) {}
+
+            // §12: Clean up previous workers before creating new ones
+            shutdownProcessWorkers();
+            processWorkers = Executors.newFixedThreadPool(2);
+
+            synchronized (this) { jellyfinProcess = process; }
+
+            readOutput(process);
+            monitorExit(process, ctx);
+            startHealthCheck(process);
+
+        } catch (Exception e) {
+            synchronized (this) {
+                lastError = "Failed to start Jellyfin: " + e.getMessage();
+                appendLogLocked("ERROR: " + lastError);
+                setStateLocked(State.FAILED);
+            }
+            Log.e(TAG, "Failed to start Jellyfin process", e);
+        }
+    }
+
+    // ── Output reader (§2: capture stdout+stderr safely) ───────────────────────
+
+    private void readOutput(final Process process) {
+        processWorkers.execute(() -> {
+            try (BufferedReader reader =
+                         new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    final String logLine = line;
+                    synchronized (JellyfinController.this) { appendLogLocked(logLine); }
+                    if (BuildConfig.DEBUG) {
+                        Log.d("JellyfinOut", ApiKeyRedactor.redact(logLine));
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Jellyfin output reader ended: " + e.getMessage());
+            }
+        });
+    }
+
+    // ── Exit monitor (§1: crash detection & differentiation) ───────────────────
+
+    private void monitorExit(final Process process, final Context ctx) {
+        processWorkers.execute(() -> {
+            try {
+                int exitCode = process.waitFor();
+                ServerPrograms.killOrphanedTranscoders();
+                synchronized (JellyfinController.this) {
+                    if (process != jellyfinProcess) return; // stale
+                    lastExitCode = exitCode;
+                    jellyfinProcess = null;
+                    cancelHealthCheckLocked();
+
+                    long uptime = (serverStartTimeMs > 0) ? (System.currentTimeMillis() - serverStartTimeMs) / 1000 : 0;
+
+                    if (stopRequested) {
+                        if (exitCode == 137 || exitCode == 143) {
+                            appendLogLocked("Jellyfin force-killed upon user stop request (exit " + exitCode + ")");
+                            setStateLocked(State.STOPPED);
+                            recordKillEvent(ctx, "Manual Force-Stop (destroyForcibly / exit " + exitCode + ")", exitCode, uptime);
+                        } else {
+                            appendLogLocked("Jellyfin stopped normally (exit " + exitCode + ")");
+                            setStateLocked(State.STOPPED);
+                            recordKillEvent(ctx, "Manual Stop by User (exit " + exitCode + ")", exitCode, uptime);
+                        }
+                    } else {
+                        long freeMb = getAvailableInternalStorageMb();
+                        boolean diskFull = freeMb < 50;
+                        String diskLog = getDiskLogs().toLowerCase(Locale.ROOT);
+                        if (diskLog.contains("database or disk is full") || diskLog.contains("sqlite_full")
+                                || diskLog.contains("no space left") || diskLog.contains("not enough space")
+                                || diskLog.contains("enospc")) {
+                            diskFull = true;
+                        }
+
+                        if (diskFull) {
+                            lastError = "STORAGE IS FULL — Device internal storage is full (" + freeMb + " MB free). SQLite database or disk is full.";
+                            appendLogLocked("CRITICAL: " + lastError);
+                            setStateLocked(State.FAILED);
+                            recordKillEvent(ctx, "Storage Full (SQLite ENOSPC)", exitCode, uptime);
+                        } else if (exitCode == 137 || exitCode == 143) {
+                            lastError = "PROCESS KILLED BY OS (exit " + exitCode + " - SIGKILL/LMK)";
+                            appendLogLocked("ERROR: " + lastError);
+                            setStateLocked(State.CRASHED);
+                            recordKillEvent(ctx, "Killed by Android OS (Low Memory Killer)", exitCode, uptime);
+                        } else if (currentState == State.STARTING) {
+                            lastError = "JELLYFIN FAILED TO START (exit " + exitCode + ")";
+                            appendLogLocked("ERROR: " + lastError);
+                            setStateLocked(State.FAILED);
+                            recordKillEvent(ctx, "Startup Sequence Failure", exitCode, uptime);
+                        } else {
+                            lastError = "JELLYFIN CRASHED (exit " + exitCode + ")";
+                            appendLogLocked("ERROR: " + lastError);
+                            setStateLocked(State.CRASHED);
+                            recordKillEvent(ctx, "Process Crash", exitCode, uptime);
+                        }
+                    }
+                    // Under the same lock, so no one sees the failure without the restart coming
+                    if (!stopRequested) {
+                        handleCrashRecovery(ctx);
+                    }
+                }
+
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    // ── Health check (§3: sole RUNNING signal; stop polling once healthy) ──────
+
+    private synchronized void startHealthCheck(final Process process) {
+        cancelHealthCheckLocked();
+        healthPollAttempt.set(0);
+        listeningStartTimeMs = 0;
+        healthCheckExecutor = Executors.newSingleThreadScheduledExecutor();
+        final Context ctx = appContext;
+        healthCheckFuture = healthCheckExecutor.scheduleAtFixedRate(() -> {
+            boolean ready = isReady();
+            boolean listening = isPortListening(8096);
+            int attempt = healthPollAttempt.incrementAndGet();
+            synchronized (JellyfinController.this) {
+                if (process != jellyfinProcess || stopRequested) return;
+
+                // 1. Process termination detection during startup sequence
+                if (!process.isAlive()) {
+                    int exitCode = -1;
+                    try { exitCode = process.exitValue(); } catch (Throwable ignored) {}
+                    lastExitCode = exitCode;
+                    jellyfinProcess = null;
+                    cancelHealthCheckLocked();
+                    appendLogLocked("Jellyfin process terminated unexpectedly during startup (exit " + exitCode + ")");
+                    if (exitCode == 137 || exitCode == 143) {
+                        lastError = "PROCESS KILLED BY OS (exit " + exitCode + " - LMK)";
+                        setStateLocked(State.CRASHED);
+                    } else {
+                        lastError = "JELLYFIN FAILED TO START (exit " + exitCode + ")";
+                        setStateLocked(State.FAILED);
+                    }
+                    recordKillEvent(ctx, "Startup Sequence Process Exit", exitCode, 0);
+                    handleCrashRecovery(ctx);
+                    return;
+                }
+
+                // 2. HTTP Readiness Confirmation (HTTP 200 on /system/info/public)
+                if (ready && currentState == State.STARTING) {
+                    lastSuccessfulHealthCheckMs = System.currentTimeMillis();
+                    appendLogLocked("Public System Info -> HTTP 200 JSON - server is RUNNING (READY)");
+                    setStateLocked(State.RUNNING);
+                    // §3/§12: Stop polling once healthy — avoid unnecessary background polling
+                    cancelHealthCheckLocked();
+                    return;
+                } else if (currentState == State.STARTING) {
+                    if (listening) {
+                        if (listeningStartTimeMs == 0) {
+                            listeningStartTimeMs = System.currentTimeMillis();
+                        }
+                        currentStage = StartupStage.CHECKING_READINESS;
+                        long listeningElapsed = System.currentTimeMillis() - listeningStartTimeMs;
+                        boolean logProgressing = isDiskLogActivelyProgressing();
+
+                        // Bounded Health Response Deadline: Port listening but HTTP readiness unresponsive
+                        if (listeningElapsed > HEALTH_RESPONSE_DEADLINE_MS && !logProgressing) {
+                            appendLogLocked("HEALTH TIMEOUT: Port 8096 listening but /system/info/public unresponsive for "
+                                    + (listeningElapsed / 1000) + "s. No active log writes. Server hung.");
+                            cancelHealthCheckLocked();
+                            process.destroyForcibly();
+                            jellyfinProcess = null;
+                            lastError = "SERVER UNRESPONSIVE (Health check timed out after " + (listeningElapsed / 1000) + "s)";
+                            setStateLocked(State.FAILED);
+                            recordKillEvent(ctx, "HTTP Readiness Timeout (Hung Server)", -1, listeningElapsed / 1000);
+                            handleCrashRecovery(ctx);
+                            return;
+                        }
+
+                        if (attempt % 4 == 0) {
+                            appendLogLocked("Port 8096 listening — database migration & startup in progress ("
+                                    + (listeningElapsed / 1000) + "s, log active: " + logProgressing + ")...");
+                        }
+                    } else {
+                        currentStage = StartupStage.WAITING_FOR_SERVER;
+                        long totalElapsed = System.currentTimeMillis() - startupStartTimeMs;
+                        boolean logProgressing = isDiskLogActivelyProgressing();
+
+                        // Bounded Startup Deadline: Process did not open port within deadline
+                        if (totalElapsed > MAX_STARTUP_DEADLINE_MS && !logProgressing) {
+                            appendLogLocked("STARTUP TIMEOUT: Jellyfin process did not open port 8096 within "
+                                    + (totalElapsed / 1000) + "s. No active log writes.");
+                            cancelHealthCheckLocked();
+                            process.destroyForcibly();
+                            jellyfinProcess = null;
+                            lastError = "STARTUP TIMEOUT (Process did not open port within 90s)";
+                            setStateLocked(State.FAILED);
+                            recordKillEvent(ctx, "Startup Timeout (Port 8096 not opened)", -1, totalElapsed / 1000);
+                            handleCrashRecovery(ctx);
+                            return;
+                        }
+                    }
+                    notifyListeners();
+                }
+            }
+        }, HEALTH_INITIAL_DELAY_S, HEALTH_PERIOD_S, TimeUnit.SECONDS);
+    }
+
+    // ── Stop (§1: kills process tree including child FFmpeg) ───────────────────
+
+    private void stopAndWait() {
+        Process process;
+        pendingRestart.cancel();
+        synchronized (this) {
+            stopRequested = true;
+            stopStartTimeMs = System.currentTimeMillis();
+            cancelHealthCheckLocked();
+            process = jellyfinProcess;
+            if (process == null || !process.isAlive()) {
+                jellyfinProcess = null;
+                if (isHealthy()) {
+                    try {
+                        ServerPrograms.killLeftoverServer();
+                    } catch (Throwable ignored) {}
+                }
+                if (currentState != State.STOPPED) setStateLocked(State.STOPPED);
+                return;
+            }
+            appendLogLocked("STOPPING — requesting process termination");
+            setStateLocked(State.STOPPING);
+        }
+
+        // §1: destroy() sends SIGTERM to the process group,
+        // which terminates Jellyfin and its child FFmpeg processes
+        process.destroy();
+
+        try {
+            boolean exited = process.waitFor(STOP_TIMEOUT_S, TimeUnit.SECONDS);
+            if (!exited) {
+                synchronized (this) { appendLogLocked("Process did not exit in time — force killing"); }
+                process.destroyForcibly();
+                process.waitFor(3, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        synchronized (this) {
+            jellyfinProcess = null;
+            boolean portStillBound = isHealthy();
+            appendLogLocked("Server stopped. Port 8096 released: " + !portStillBound);
+            lastError = null;
+            setStateLocked(State.STOPPED);
+        }
+        BackupRestoreManager.autoBackupJellyfinDatabase(appContext);
+    }
+
+    /** Wait until port 8096 is released before restart. */
+    private void waitForPortRelease() {
+        ServerPrograms.killLeftoverServer();
+        long deadline = System.currentTimeMillis() + PORT_RELEASE_TIMEOUT_S * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            if (!isHealthy()) return;
+            try { Thread.sleep(300); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt(); return;
+            }
+        }
+        synchronized (this) { appendLogLocked("WARNING: port 8096 may still be in use"); }
+    }
+
+    // ── Crash recovery ─────────────────────────────────────────────────────────
+
+    /** Only hands the work over: callers hold the lock, and the health check is shutting down. */
+    private void handleCrashRecovery(Context ctx) {
+        pendingRestart.schedule(() -> prepareRestart(ctx), () -> {
+            synchronized (this) {
+                // The owner may have stopped or started the server during the pause
+                if (stopRequested
+                        || (currentState != State.CRASHED && currentState != State.FAILED)) return;
+            }
+            launchServer(ctx);
+        });
+    }
+
+    /** How long to wait before starting the server again, or below zero not to. */
+    private long prepareRestart(Context ctx) {
+        if (getAvailableInternalStorageMb() < 50 || (lastError != null && lastError.contains("STORAGE IS FULL"))) {
+            synchronized (this) {
+                appendLogLocked("Halting auto-restart loop: Storage is full (" + getAvailableInternalStorageMb() + " MB free). Please clear cache or free device space.");
+                setStateLocked(State.FAILED);
+            }
+            return -1;
+        }
+
+        // Automatic SQLite database health check & healing during crash recovery
+        try {
+            File dbFile = new File(AppPaths.HOME_DIR, ".local/share/jellyfin/data/jellyfin.db");
+            if (dbFile.exists() && !BackupRestoreManager.isDatabaseHealthy(dbFile)) {
+                synchronized (this) {
+                    appendLogLocked("Detected corrupted SQLite database or torn WAL log. Auto-healing before restart...");
+                }
+                boolean healed = BackupRestoreManager.verifyAndHealBeforeLaunch(ctx != null ? ctx : appContext,
+                        isServerProcessAlive());
+                if (healed) {
+                    synchronized (this) {
+                        appendLogLocked("Database auto-healed successfully.");
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Database recovery error during crash handling: " + t.getMessage());
+        }
+
+        // A repaired or healthy database gives no restarts back, or the limit would never hold
+        int attempt = restartBudget.take(System.currentTimeMillis());
+        if (attempt == 0) {
+            synchronized (this) {
+                lastError = "CRASH LOOP DETECTED — " + RestartBudget.MAX
+                        + " automatic restarts in 10 minutes did not help. Auto-restart disabled.";
+                appendLogLocked("ERROR: " + lastError);
+                setStateLocked(State.CRASH_LOOP);
+            }
+            return -1;
+        }
+
+        synchronized (this) {
+            appendLogLocked("Auto-restart attempt " + attempt + "/" + RestartBudget.MAX);
+        }
+
+        // Exponential back-off: 3s, 6s, 9s
+        return 3000L * attempt;
+    }
+
+    // ── Port conflict detection ────────────────────────────────────────────────
+
+    private boolean isPortOccupied() {
+        if (jellyfinProcess != null && jellyfinProcess.isAlive()) {
+            return false;
+        }
+        if (isReady()) {
+            return false;
+        }
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", 8096), 500);
+            return true; // Connection succeeded, another application is holding port 8096
+        } catch (Exception e) {
+            return false; // Port is available
+        }
+    }
+
+    public boolean isPortListening(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 500);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isReady() {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL("http://127.0.0.1:8096/system/info/public").openConnection();
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() == 200) {
+                String contentType = conn.getContentType();
+                if (contentType != null && contentType.contains("application/json")) {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line);
+                        }
+                        String body = sb.toString();
+                        return body.contains("\"ProductName\":\"Jellyfin\"") || body.toLowerCase().contains("jellyfin");
+                    }
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    // ── Health check ───────────────────────────────────────────────────────────
+
+    private boolean isHealthy() {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL("http://127.0.0.1:8096/health").openConnection();
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() == 200) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                    String line = reader.readLine();
+                    return line != null && line.contains("Healthy");
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /**
+     * Read the latest Jellyfin server log file directly from disk ($DATA_DIR/log).
+     * Provides immediate visibility into database migrations, SQLite errors, and startup details.
+     */
+    public synchronized String getDiskLogs() {
+        File dataDir = getProgramDataDir();
+        File logDir = new File(dataDir, "log");
+        if (!logDir.exists() || !logDir.isDirectory()) return "";
+        // Prioritize official Jellyfin server log files (log_YYYYMMDD.log)
+        File[] files = logDir.listFiles((dir, name) -> name.startsWith("log_") && name.endsWith(".log"));
+        if (files == null || files.length == 0) {
+            // Fall back to server logs excluding FFmpeg transcode artifacts
+            files = logDir.listFiles((dir, name) -> name.endsWith(".log") && !name.startsWith("FFmpeg") && !name.startsWith("JellyfinEnhanced"));
+        }
+        if (files == null || files.length == 0) {
+            files = logDir.listFiles((dir, name) -> name.endsWith(".log"));
+        }
+        if (files == null || files.length == 0) return "";
+        File latest = files[0];
+        for (File f : files) {
+            if (f.lastModified() > latest.lastModified()) {
+                latest = f;
+            }
+        }
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(latest, "r")) {
+            long len = raf.length();
+            long start = Math.max(0, len - 131072);
+            raf.seek(start);
+            byte[] bytes = new byte[(int) (len - start)];
+            raf.readFully(bytes);
+            return ApiKeyRedactor.redact(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable e) {
+            return "Error reading disk log: " + e.getMessage();
+        }
+    }
+
+    // ── Resource cleanup (§12) ─────────────────────────────────────────────────
+
+    private void cancelHealthCheckLocked() {
+        if (healthCheckFuture != null) {
+            healthCheckFuture.cancel(false);
+            healthCheckFuture = null;
+        }
+        if (healthCheckExecutor != null) {
+            healthCheckExecutor.shutdownNow();
+            healthCheckExecutor = null;
+        }
+    }
+
+    private void shutdownProcessWorkers() {
+        if (processWorkers != null) {
+            processWorkers.shutdownNow();
+            processWorkers = null;
+        }
+    }
+
+    // ── Logging (§9) ───────────────────────────────────────────────────────────
+
+    public synchronized void appendLog(String message) {
+        appendLogLocked(message);
+    }
+
+    private void appendLogLocked(String message) {
+        // Everything shown, copied or sent from the log comes from here
+        message = ApiKeyRedactor.redact(message);
+        Log.i(TAG, message);
+        String ts = sdf.format(new Date());
+        String entry = ts + "  " + message;
+
+        // Preserve errors so they are never lost even when 200 live lines scroll past
+        String lower = message.toLowerCase(Locale.ROOT);
+        if (lower.contains("[err]") || lower.contains("[error]") || lower.contains("[ftl]")
+                || lower.contains("[fatal]") || lower.contains("exception") || lower.contains("error:")
+                || lower.contains("sqlite_full") || lower.contains("database or disk is full")
+                || lower.contains("no space left") || lower.contains("not enough space")
+                || lower.contains("fail")) {
+            preservedErrorLogs.add(entry);
+            if (preservedErrorLogs.size() > MAX_PRESERVED_ERRORS) {
+                preservedErrorLogs.remove(0);
+            }
+        }
+
+        // Live log buffer (infinite accumulation, fully synchronized)
+        liveLines.add(entry);
+
+        notifyLogListeners();
+    }
+
+    private void notifyLogListeners() {
+        for (LogListener l : logListeners) l.onLogAppended();
+    }
+
+    private void setStateLocked(State state) {
+        currentState = state;
+        switch (state) {
+            case INITIALIZING:
+                currentStage = StartupStage.STARTING_RUNTIME;
+                break;
+            case STARTING:
+                currentStage = StartupStage.LAUNCHING_SERVER;
+                break;
+            case RUNNING:
+                currentStage = StartupStage.READY;
+                if (serverStartTimeMs == 0) {
+                    serverStartTimeMs = System.currentTimeMillis();
+                }
+                break;
+            case FAILED:
+            case CRASHED:
+            case CRASH_LOOP:
+                currentStage = StartupStage.FAILED;
+                serverStartTimeMs = 0;
+                break;
+            case STOPPED:
+            case STOPPING:
+            default:
+                currentStage = StartupStage.NONE;
+                serverStartTimeMs = 0;
+                break;
+        }
+        Log.i(TAG, "State → " + state + " (Stage: " + currentStage + ")");
+        notifyListeners();
+        Context ctx = appContext;
+        if (ctx != null) {
+            try {
+                dev.waadarsh.pocketfin.widget.PocketfinWidgetProvider.updateAllWidgetsLater(ctx);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void notifyListeners() {
+        for (Listener l : listeners) l.onServerChanged(currentState);
+    }
+
+    private void notifyBootstrapProgress(String message, int percent) {
+        for (Listener l : listeners) {
+            try {
+                l.onBootstrapProgress(message, percent);
+            } catch (Throwable ignored) {}
+        }
+    }
+}

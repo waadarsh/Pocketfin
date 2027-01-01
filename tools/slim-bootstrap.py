@@ -35,6 +35,7 @@ DROP = [
     "lib/dotnet/*.h",                    # Mono headers
     "var/lib/dpkg/*",                    # Termux package database
     "var/lib/apt/*",
+    "etc/termux/termux.env",             # the environment of the phone the runtime was taken from
     "libexec/installed-tests/*",         # test binaries and scripts
     "lib/libicutest.so*",
     "bin/gtester",

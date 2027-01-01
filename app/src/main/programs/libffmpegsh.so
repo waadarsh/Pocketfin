@@ -1,6 +1,6 @@
 #!/system/bin/sh
-# Installed by Fishbowl as opt/jellyfin/bin/ffmpeg; the real binary sits beside it as ffmpeg.bin.
-# Transcodes on the phone's video chip (MediaCodec) when the Fishbowl switch is on, and falls back
+# Installed by Pocketfin as opt/jellyfin/bin/ffmpeg; the real binary sits beside it as ffmpeg.bin.
+# Transcodes on the phone's video chip (MediaCodec) when the Pocketfin switch is on, and falls back
 # to software if the chip cannot do it. V4L2 does not work on Android, so if Jellyfin's hardware
 # acceleration is set to it, its encoder is replaced according to the same switch.
 
@@ -234,7 +234,7 @@ if [ $chip = 1 ]; then
         # bundle's libraries.
         video_pipe() {
             export LD_LIBRARY_PATH= LD_PRELOAD= CLASSPATH="$apk"
-            exec "${APP_PROCESS:-/system/bin/app_process}" / com.fishbowl.app.VideoPipe \
+            exec "${APP_PROCESS:-/system/bin/app_process}" / dev.waadarsh.pocketfin.VideoPipe \
                 "$input" "$start" "$filter" $rate_wanted $segment "$@"
         }
         # One start does for both the test and the work: the converter reports once it has made a
@@ -278,7 +278,7 @@ if [ $chip = 1 ]; then
     fi
     # HDR the graphics chip could not take keeps the software decoder
     [ $hdr = 1 ] && [ $scaler = cpu ] && decoder=
-    echo "Fishbowl: video chip mode=$mode decoder=${decoder:-none} resize=$scaler" >&2
+    echo "Pocketfin: video chip mode=$mode decoder=${decoder:-none} resize=$scaler" >&2
     if [ -n "$width" ] && [ -d "$progress" ]; then
         printf 'source=%sx%s\nhdr=%s\n' "$width" "$height" $hdr >"$progress/$$.info"
     fi
