@@ -201,6 +201,13 @@ were not completed; installing a plugin and switching remote access were not tri
 2.0.0: the app is the server console. The round button opens Your server and Open Jellyfin moved to the status
 card; Material 3 Expressive pass over the admin screens (pickers, rows, buttons, fields, menus); library scan
 progress on Libraries; memory limits up to 4 GB; release notes for skipped versions.
+At most two conversions at once (three 4K ones had Android end the app on the S23), one on phones with 4 GB or
+less. HDR tone mapping switch under Video chip and codecs; Jellyfin's own setting does not reach software tone
+mapping. Runtime `runtime-12.4.0-3` drops a leftover settings file. Tested on the S23 and a Nokia G10 (4 GB,
+Helio G25): figures in the README. The G10's decoder cannot tone map and its graphics driver is closed to apps,
+so HDR there converts only with tone mapping off.
+
+Planned for 2.1.0: HLG converted on the video chip.
 
 ### Charts
 
@@ -331,8 +338,8 @@ tests.
 - **Memory limits.** Auto now limits phones reporting 4096 MB or less. Limited profiles convert one video
   at a time and refuse HDR tone mapping on the processor (HDR10 on the chips still runs), with a
   notification saying why. Hidden screens give up posters and, when Android is short of memory and
-  nothing plays, the web view. No saving has been measured and no 3 or 4 GB phone has been tried. From
-  Android 14 a running server is told little beyond "hidden", so the web view is rarely given up.
+  nothing plays, the web view. No saving has been measured. Tried on a 4 GB Nokia
+  G10 (see above). From Android 14 a running server is told little beyond "hidden", so the web view is rarely given up.
 - **Release notes.** The update screen shows the notes of every release newer than the installed one.
 
 ## Held: NPU subtitles

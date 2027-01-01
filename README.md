@@ -40,6 +40,13 @@ Pocketfin runs Jellyfin Server directly on an ARM64 Android phone, with .NET 10 
 FFmpeg packed inside the app. Other devices connect to it like any Jellyfin server. The first start needs no
 download.
 
+<p align="center">
+  <img src="docs/screenshots/2.0-home.png" width="24%" alt="Home: the server running, with Restart, Stop and the phone's readings" />
+  <img src="docs/screenshots/2.0-dashboard.png" width="24%" alt="Your server, Dashboard" />
+  <img src="docs/screenshots/2.0-libraries.png" width="24%" alt="Your server, Libraries during a scan" />
+  <img src="docs/screenshots/2.0-server.png" width="24%" alt="Your server, Server settings" />
+</p>
+
 ## Features
 
 ### Server
@@ -71,8 +78,9 @@ apps.
 
 ### Playback and video conversion
 
-- Conversion runs in software by default. The **Use phone's video chip** switch uses the chip to decode (H.264, HEVC, VP9, AV1) and encode (H.264, and HEVC for players that ask for it), and falls back to software when a trial run on the chip fails.
+- Conversion runs in software by default. The **Use phone's video chip** switch uses the chip to decode (H.264, HEVC, VP9, AV1) and encode (H.264, and HEVC for players that ask for it), and falls back to software when a trial run on the chip fails. What the chip can do differs between phones.
 - HDR10 (HEVC) to SDR on the phone's video and graphics chips, with the video chip switch on and where the phone's chips can do it.
+- **HDR tone mapping** switch: on, converted HDR has normal colours; off, the processor skips that step, which is faster and works on phones with little memory, but looks washed out.
 - Subtitle burn-in using the phone's fonts.
 - MKV repair: rewrite the index of files that will not seek, without re-encoding.
 
@@ -87,7 +95,7 @@ apps.
 
 - Health alerts for a stopped server, low storage and long use on battery.
 - Optional heat guard that refuses new video conversions while the phone is hot, and an option to run heavy library tasks only while charging and cool. Both are off by default.
-- Memory limits on phones that report 4 GB of memory or less, or when you choose them: Jellyfin uses less, one video is converted at a time, HDR is not tone mapped on the processor (a notification says why), and hidden screens give up memory.
+- Memory limits on phones that report 4 GB of memory or less, or when you choose them: Jellyfin uses less, one video is converted at a time, HDR is not tone mapped on the processor unless tone mapping is switched off (a notification says why), and hidden screens give up memory.
 - Fingerprint or PIN before actions that wipe or replace data, if the phone has a screen lock.
 - Activity log, diagnostics and account password reset.
 - Updates inside the app, checked by SHA-256 and signature, as a small patch when you are one version behind. The update screen shows the notes of every release you skipped.
@@ -113,9 +121,37 @@ add your own API key. Jellyfin fetches posters and details, and installs plugins
 - Android 10 (API 29) or newer
 - At least 1 GB free for the first setup, plus your media
 
-Pocketfin has been developed and tested on a Samsung Galaxy S23, and also used on a Galaxy S26 Ultra. Both have
-Snapdragon chips. Other chips and phones with little memory have not been tested; see
-[Limitations](#limitations).
+See [Tested phones](#tested-phones) for what each kind of phone can be expected to do.
+
+## Tested phones
+
+| | Samsung Galaxy S23 | Nokia G10 |
+| :--- | :--- | :--- |
+| Chip | Snapdragon 8 Gen 2 | MediaTek Helio G25 |
+| Memory | 8 GB | 4 GB (the memory limits apply) |
+| Android | 17 | 13 |
+| First-time setup, libraries | Works | Works |
+| Playing a file as it is | Works | Works |
+| Converting one 4K or 1080p HDR10 video | 4K HDR10 at 4.2x | See below |
+| Converting HLG | 1.8x | Only with tone mapping off: 0.9x (1080p) |
+| Converting Dolby Vision profile 5 | 2.2x, colours not checked | Not tried |
+| Two conversions at once | Both keep up, about 2x each (4K) | One only; the second is refused with a notification |
+
+On the Nokia G10, with the video chip switch on:
+
+| Conversion on the G10 | Speed |
+| :--- | :--- |
+| 1080p H.264 or HEVC to 720p | 0.8x to 1.0x, so it may pause to buffer |
+| 1080p H.264 or HEVC to 480p | 1.0x to 1.2x |
+| 1080p HDR10 to 720p, tone mapping off | 0.7x |
+| 4K HDR10, tone mapping off | 0.3x, not usable |
+| Any HDR, tone mapping on | Refused: this chip cannot tone map HDR |
+
+A speed of 1.0x keeps up with playback. Speeds are from short test clips and include the start, which took
+about 10 seconds on the G10; real films can differ. **On a phone like the G10, play files as they are** (1080p
+H.264 suits most players) and treat conversion as a fallback.
+
+Pocketfin has also been used on a Galaxy S26 Ultra. Other chips have not been tested.
 
 ## Install
 
@@ -143,13 +179,13 @@ so run only one server on that port at a time.
 
 ## Limitations
 
-- Tested on two Snapdragon Galaxy phones only. MediaTek, Exynos, Tensor and other chips are untested.
-- Not tested on a phone with 3 or 4 GB of memory. The memory limits have no measured saving, and Android can still end the server when memory runs short.
-- Several video conversions at once have not been tested.
-- HDR other than HDR10 (for example Dolby Vision profile 5 or HLG) is not converted by the chip path.
+- Tested on the phones above only. Exynos, Tensor and other chips are untested.
 - At most two videos are converted at once, and one on phones with 4 GB or less.
+- A phone with 4 GB or less does not tone map HDR on the processor. Where its chip cannot either, turn tone mapping off or play the file as it is.
+- Only HDR10 can be converted on the chips. HLG and Dolby Vision profile 5 are tone mapped on the processor.
+- The memory limits have no measured saving, and Android can still end the server when memory runs short.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
-- Not yet tried on a phone: first-time setup on an empty server, copying an API key, setting a user's password and switching remote access off.
+- Not yet tried on a phone: setting a user's password and switching remote access off.
 
 ## Build from source
 
