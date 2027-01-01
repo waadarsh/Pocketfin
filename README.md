@@ -40,9 +40,6 @@ Pocketfin runs Jellyfin Server directly on an ARM64 Android phone, with .NET 10 
 FFmpeg packed inside the app. Other devices connect to it like any Jellyfin server. The first start needs no
 download.
 
-It runs Jellyfin only. Unlike the project it started from, it has no Radarr, Sonarr, Lidarr, Prowlarr,
-Jackett, Bazarr, Seerr or Transmission.
-
 ## Features
 
 ### Server
@@ -141,8 +138,8 @@ From another device, browse to `http://<phone address>:8096`. Do not expose that
 
 Media is kept in `/storage/emulated/0/PocketfinMedia/` unless you choose other folders.
 
-Pocketfin's package ID is `dev.waadarsh.pocketfin`, so it installs next to Fishbowl. Both use port 8096,
-so run one server at a time.
+Pocketfin's package ID is `dev.waadarsh.pocketfin`, so it installs next to other apps. It serves on port 8096,
+so run only one server on that port at a time.
 
 ## Limitations
 
@@ -152,8 +149,6 @@ so run one server at a time.
 - HDR other than HDR10 (for example Dolby Vision profile 5 or HLG) is not converted by the chip path.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
 - Not yet tried on a phone: first-time setup on an empty server, copying an API key, setting a user's password and switching remote access off.
-
-What could be done about these is in [docs/LIMITATIONS_2.0.md](docs/LIMITATIONS_2.0.md).
 
 ## Build from source
 
@@ -170,9 +165,8 @@ cd Pocketfin
 ./gradlew assembleDebug
 ```
 
-A release build needs your own signing key, given through `FISHBOWL_RELEASE_KEYSTORE_PATH`,
-`FISHBOWL_RELEASE_KEY_ALIAS`, `FISHBOWL_RELEASE_STORE_PASSWORD` and `FISHBOWL_RELEASE_KEY_PASSWORD`
-(the names are inherited from Fishbowl). Keep the key outside git. To only check that release code compiles:
+A release build needs your own signing key, named in the environment variables that
+`app/build.gradle` reads. Keep the key outside git. To only check that release code compiles:
 
 ```bash
 ./gradlew assembleRelease -PvalidateReleaseCompilation=true
@@ -191,12 +185,9 @@ It is a personal project, so expect changes and rough edges. Plans are in
 
 ## Credits
 
-Pocketfin started as a fork of [Suz41/Fishbowl](https://github.com/Suz41/Fishbowl) by Sujal Achari
-([@Suz41](https://github.com/Suz41)) and contributors. The original work remains their copyright. The memory
-profile is adapted from [FinBowl](https://github.com/Suz41/FinBowl) by the same author and contributors.
-Pocketfin is not an official Fishbowl release, so please report its problems here, not there.
+The memory profile is adapted from [FinBowl](https://github.com/Suz41/FinBowl) by Sujal Achari and contributors.
 
-It is built on:
+Pocketfin is built on:
 
 | Component | Licence |
 | :--- | :--- |
@@ -221,6 +212,6 @@ download or distribute any content. You are responsible for following the copyri
 
 ## AI assistance
 
-Pocketfin is developed with the help of AI tools, as was the Fishbowl code it started from.
+Pocketfin is developed with the help of AI tools.
 Changes are built, tested and tried on a physical phone before release; where something has not been tried,
 the project notes say so.
