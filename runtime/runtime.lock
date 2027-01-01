@@ -1,6 +1,8 @@
 {
   "tag": "runtime-12.4.0-2",
   "url": "https://github.com/waadarsh/Pocketfin/releases/download/runtime-12.4.0-2/",
+  "jellyfin": "12.4.0",
+  "ffmpeg": "8.1.4",
   "pieces": [
     {
       "name": "jellyfin-bootstrap.tar.000.xz",
