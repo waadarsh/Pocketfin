@@ -1,11 +1,7 @@
 # Feature plan
 
-Plan for this independent fork. Status as of version 1.3.0 (2026-12-19). Paths are relative to
-`app/src/main/java/com/fishbowl/app/`.
-
-The base is `main`: the upstream 1.4.10-beta.2 code, with the companion services removed, our
-stability fixes, a Compose interface and video chip transcoding. We do not follow the upstream
-rewrite. Single fixes can still be copied from it later, since both are GPL v3.
+Plan for Pocketfin. Status as of version 1.3.0 (2026-12-19). Paths are relative to
+`app/src/main/java/dev/waadarsh/pocketfin/`.
 
 ## Built since this plan was written
 
@@ -147,15 +143,15 @@ conversion no longer hangs the Jellyfin app. HEVC output from the chip is still 
 
 ### Next releases (agreed 2027-01-01)
 
-Item numbers refer to the Fishbowl comparison report, section 7. Ask before starting each release.
+Ask before starting each release.
 
 - **1.12.x fixes:** a restart limit that holds, no rewrite of network.xml at every start, wake lock renewal past 24 h,
   leftover FFmpeg cleanup after a crash, reset PIN hidden on the lock screen, check the .NET ThreadPool
-  ForceMin/ForceMax settings, Wi-Fi lock during playback (item 13), unused API key hiding code (item 9), signing that
+  ForceMin/ForceMax settings, Wi-Fi lock during playback, unused API key hiding code, signing that
   refuses the public test key, and a 16 KB alignment check in CI.
 - **1.13.0 safety:** encrypted backups or a warning, staged install with rollback, recovery preferring an old zip over a
-  newer copy (item 6), the unauthenticated library scan after import (item 7), and an empty or mismatched database
-  overwriting a good backup (item 12, verify first).
+  newer copy, the unauthenticated library scan after import, and an empty or mismatched database
+  overwriting a good backup (verify first).
 - **1.14.0:** remove Termux. Move pathfix into the app first; keep paths, applicationId and sharedUserId.
 
 ### Added 2027-01-01, after the releases above
@@ -223,7 +219,7 @@ The order the earlier items were first planned in. The phases above now set the 
 
 | Step | Feature | Size | Status |
 |---|---|---|---|
-| 0 | Make the app ours | small | Done, except moving data from Fishbowl |
+| 0 | Make the app ours | small | Done |
 | 1 | Stay alive: start on boot, restart after a kill | medium | Start on boot released in 1.8.0; no periodic restart check |
 | 2 | Battery optimisation prompt | small | Not built |
 | 3 | Charging and heat rules | medium | Not built |
@@ -237,14 +233,10 @@ kill (the rest of item 1) is not in a phase yet.
 ## 0. Make the app ours
 
 **Done:** the app is called Pocketfin (`dev.waadarsh.pocketfin`), the updater and bug reports point at
-this fork, release builds are signed with a private key kept outside git, and releases are published
-(1.3.0 is the latest). Java class names and the
-backup format keep their old names. The media folder is `PocketfinMedia`.
+this repository, release builds are signed with a private key kept outside git, and releases are published
+(1.3.0 is the latest). The media folder is `PocketfinMedia`.
 
 **Left:**
-- Move data from Fishbowl with its backup and restore. Saved paths contain the old package ID, so
-  check libraries and settings after restoring.
-- Only one of the two servers can use port 8096 at a time.
 - `assets/fpcalc` is gone with Lidarr, so there is nothing to rebuild.
 - Releases are built and signed on the maintainer's PC and uploaded by hand. The "Release Bot"
   workflow is switched off on purpose, so the key is not stored on GitHub.
@@ -262,7 +254,7 @@ the server was running before. Renew the wake lock while the server runs. Add a 
 (`JobScheduler`) that restarts a server that should be running.
 
 **Files:** new `BootReceiver.java`, `AndroidManifest.xml`, `JellyfinServerService.java`,
-`FishbowlActivity.java` (switch), tests.
+`PocketfinActivity.java` (switch), tests.
 
 **Risks:** app data is locked until the first unlock after a reboot, so the server cannot start
 before that. Samsung can still put the app to sleep. The app now targets API 35, so check the
@@ -272,13 +264,13 @@ background-start and foreground-service rules of Android 14 and newer.
 
 **Status:** not built. The prompt is still shown only during setup.
 
-**Now:** `FishbowlActivity.requestIgnoreBatteryOptimizationsIfNeeded()` asks during setup, and there
+**Now:** `PocketfinActivity.requestIgnoreBatteryOptimizationsIfNeeded()` asks during setup, and there
 are shortcuts to maker-specific settings screens. Nothing shows later whether it is still granted.
 
 **Approach:** a status row on the home screen when the exemption is missing, with a button that asks
 again. Ask when the user turns on "Start on boot". Never nag on every launch.
 
-**Files:** `FishbowlActivity.java`.
+**Files:** `PocketfinActivity.java`.
 
 **Risks:** Samsung's sleeping-app lists are separate and can only be explained, not read.
 
@@ -295,7 +287,7 @@ transcodes when the phone is hot. Direct play keeps working. The FFmpeg launcher
 video chip switch.
 
 **Files:** new `PowerRules.java`, `JellyfinServerService.java`, `diagnostics/ResourceMonitor.kt`,
-`VideoChip.java`, the launcher script, `FishbowlActivity.java`, tests.
+`VideoChip.java`, the launcher script, `PocketfinActivity.java`, tests.
 
 **Risks:** a refused transcode looks like a playback error in Jellyfin. Android limits how full the
 battery charges only through its own setting, which the app cannot change.
@@ -306,14 +298,14 @@ battery charges only through its own setting, which the app cannot change.
 reacts when a drive is plugged in or removed.
 
 **Now:** `StorageDriveHelper.java` lists volumes and `MediaStorageManager.java` checks them.
-`FishbowlActivity.java` refreshes the screen on plug and unplug, only while it is open.
+`PocketfinActivity.java` refreshes the screen on plug and unplug, only while it is open.
 
 **Approach:** listen from the service. When a known drive appears, add its media folders to Jellyfin
 through the local API and start a scan. When it goes, pause the scan and keep the library entries.
 Ask once for each new drive.
 
 **Files:** new `DriveWatcher.java`, `StorageDriveHelper.java`, `MediaStorageManager.java`,
-`JellyfinServerService.java`, `FishbowlActivity.java`, tests.
+`JellyfinServerService.java`, `PocketfinActivity.java`, tests.
 
 **Risks:** Jellyfin runs as a plain process and may not read a drive the app can see. Test this first
 on the real drive. Removing a drive during a scan must not delete library data. The app needs a
@@ -329,7 +321,7 @@ app is installed, opens it or sends you to the store, and shows the server's Tai
 install it. Check that the installed Tailscale version accepts this request before building.
 Building Tailscale into Pocketfin is a much larger job and is not planned.
 
-**Files:** new `TailscaleControl.java`, `AndroidManifest.xml` (package query), `FishbowlActivity.java`,
+**Files:** new `TailscaleControl.java`, `AndroidManifest.xml` (package query), `PocketfinActivity.java`,
 tests.
 
 **Risks:** the user still signs in inside Tailscale. Only one VPN can run on Android at a time.

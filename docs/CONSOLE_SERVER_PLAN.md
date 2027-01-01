@@ -5,7 +5,7 @@ without its web client. **Decided by the owner (2027-01-01): the web client stay
 stays on by default.** It can be turned off under Your server, Server. The sections below on what
 stops working apply only to a server whose owner has turned it off.
 
-Paths are relative to `app/src/main/java/com/fishbowl/app/`.
+Paths are relative to `app/src/main/java/dev/waadarsh/pocketfin/`.
 
 ## How the server runs without it
 
@@ -48,7 +48,7 @@ have no client left without installing another one.
 | Where | What it does | Without the web client |
 |---|---|---|
 | `JellyfinWebActivity` (Home's round button, notification, widget, Storage) | Shows the web client | Done: opens Your server instead |
-| `FishbowlActivity.openPasswordResetPage` | Opens `/web/…forgotpasswordpin` | Done: opens Your server; Users, Password sets a new one without a PIN |
+| `PocketfinActivity.openPasswordResetPage` | Opens `/web/…forgotpasswordpin` | Done: opens Your server; Users, Password sets a new one without a PIN |
 | `WebTheme`, `BrandingCss`, the theme switch in Settings | Styles web pages | Has no effect; hide or remove |
 | `WebFolderPicker` | Folder button in the web dashboard | Unused; native screens pick folders |
 | `WebPasswordCapture` | Remembers a password typed in the web page | Unused |
