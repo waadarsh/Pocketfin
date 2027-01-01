@@ -65,6 +65,59 @@ public class RuntimeInstallTest {
         assertEquals("library", read(new File(files, "home/.local/share/jellyfin/data/jellyfin.db")));
     }
 
+    private static final String R1 = ".jellyfin_initialized_runtime-12.4.0-1";
+    private static final String R2 = ".jellyfin_initialized_runtime-12.4.0-2";
+
+    private void installTrial(String before, String after) throws Exception {
+        write(new File(live, RuntimeInstall.MARKER_NOTE), before);
+        install.install(after, dir -> write(new File(dir, "lib/server"), "new"));
+    }
+
+    @Test
+    public void keepsThePreviousRuntimeUntilTheServerStarts() throws Exception {
+        installTrial(R1, R2);
+        assertTrue(install.onTrial());
+        install.recover();
+        install.clean();
+        assertTrue(install.previous.isDirectory());
+
+        install.confirm();
+        assertFalse(install.previous.exists());
+        assertFalse(install.onTrial());
+        assertEquals("new", read(new File(live, "lib/server")));
+    }
+
+    @Test
+    public void goesBackAfterTwoFailedStarts() throws Exception {
+        installTrial(R1, R2);
+        assertFalse(install.failedStart());
+        assertTrue(install.failedStart());
+        assertEquals("old", read(new File(live, "lib/server")));
+        // Counted as installed, so the new one is not unpacked again
+        assertTrue(new File(files, R2).isFile());
+        install.clean();
+        assertFalse(install.hasLeftovers());
+        assertUserDataUntouched();
+    }
+
+    @Test
+    public void doesNotGoBackAcrossJellyfinVersions() throws Exception {
+        installTrial(R1, ".jellyfin_initialized_runtime-13.0.0-1");
+        assertFalse(install.onTrial());
+        assertFalse(install.previous.exists());
+        assertFalse(install.failedStart());
+        assertEquals("new", read(new File(live, "lib/server")));
+    }
+
+    @Test
+    public void reinstallingOnTrialKeepsTheRuntimeThatWorked() throws Exception {
+        installTrial(R1, R2);
+        install.install(R2, dir -> write(new File(dir, "lib/server"), "again"));
+        assertFalse(install.failedStart());
+        assertTrue(install.failedStart());
+        assertEquals("old", read(new File(live, "lib/server")));
+    }
+
     @Test
     public void replacesTheRuntimeAndKeepsTheSwitch() throws Exception {
         write(new File(live, "opt/switch"), "");

@@ -117,6 +117,32 @@ public class JellyfinBootstrapper {
         }, "RuntimeCleanup").start();
     }
 
+    /** The server is up, so a runtime on trial is kept. Runs off the caller's thread. */
+    static void confirmRuntime() {
+        if (!runtimeInstall().trial.isFile()) return;
+        new Thread(() -> {
+            synchronized (EXTRACT_LOCK) {
+                try {
+                    runtimeInstall().confirm();
+                } catch (IOException e) {
+                    Log.w(TAG, "Could not remove the previous runtime: " + e.getMessage());
+                }
+            }
+        }, "RuntimeConfirm").start();
+    }
+
+    /** The server did not start. True if the previous runtime is back in place. */
+    static boolean runtimeFailedToStart() {
+        try {
+            boolean back = runtimeInstall().failedStart();
+            if (back) isInitializedCached = null;
+            return back;
+        } catch (IOException e) {
+            Log.e(TAG, "Could not go back to the previous runtime: " + e.getMessage(), e);
+            return false;
+        }
+    }
+
     /**
      * The runtime folder is there before the runtime is, so that the switches kept in it (VideoChip,
      * PowerRules) can always be written. Not while a previous runtime still waits to be put back: an

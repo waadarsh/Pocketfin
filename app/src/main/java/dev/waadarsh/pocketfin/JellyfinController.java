@@ -1536,6 +1536,14 @@ public class JellyfinController {
     }
 
     private void setStateLocked(State state) {
+        // A new runtime is on trial until the server has started on it once
+        if (state == State.RUNNING) {
+            JellyfinBootstrapper.confirmRuntime();
+        } else if ((state == State.FAILED || state == State.CRASHED) && currentState == State.STARTING
+                && (lastError == null || !lastError.startsWith("STORAGE"))
+                && JellyfinBootstrapper.runtimeFailedToStart()) {
+            appendLogLocked("The new runtime did not start twice: the previous one is back");
+        }
         currentState = state;
         switch (state) {
             case INITIALIZING:
