@@ -207,7 +207,9 @@ mapping. Runtime `runtime-12.4.0-3` drops a leftover settings file. Tested on th
 Helio G25): figures in the README. The G10's decoder cannot tone map and its graphics driver is closed to apps,
 so HDR there converts only with tone mapping off.
 
-Planned for 2.1.0: HLG converted on the video chip.
+2.1.0 (not released): HLG converted on the video chip (3.2x against 1.8x for a 4K clip on the S23, the converter
+alone); a new runtime is on trial until the server has started on it; scheduled backups; a limit on what a backup
+may unpack.
 
 ### Charts
 

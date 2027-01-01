@@ -79,7 +79,7 @@ apps.
 ### Playback and video conversion
 
 - Conversion runs in software by default. The **Use phone's video chip** switch uses the chip to decode (H.264, HEVC, VP9, AV1) and encode (H.264, and HEVC for players that ask for it), and falls back to software when a trial run on the chip fails. What the chip can do differs between phones.
-- HDR10 (HEVC) to SDR on the phone's video and graphics chips, with the video chip switch on and where the phone's chips can do it.
+- HDR10 and HLG (HEVC) to SDR on the phone's video and graphics chips, with the video chip switch on and where the phone's chips can do it.
 - **HDR tone mapping** switch: on, converted HDR has normal colours; off, the processor skips that step, which is faster and works on phones with little memory, but looks washed out.
 - Subtitle burn-in using the phone's fonts.
 - MKV repair: rewrite the index of files that will not seek, without re-encoding.
@@ -90,6 +90,8 @@ apps.
 - Importer that sorts downloaded films and episodes into Jellyfin's folder layout, with optional TMDB details using your own API key.
 - Storage page showing what uses the space.
 - Backup and restore to a file, folder or USB drive, with optional password encryption.
+- Scheduled backups, daily or weekly, keeping the last 3, 7 or 14, with the same optional password.
+- If a new server runtime does not start twice in a row, the previous one is put back (same Jellyfin version only).
 
 ### Looking after the phone
 
@@ -133,7 +135,7 @@ See [Tested phones](#tested-phones) for what each kind of phone can be expected 
 | First-time setup, libraries | Works | Works |
 | Playing a file as it is | Works | Works |
 | Converting one 4K or 1080p HDR10 video | 4K HDR10 at 4.2x | See below |
-| Converting HLG | 1.8x | Only with tone mapping off: 0.9x (1080p) |
+| Converting 4K HLG | 3.2x on the chip | Only with tone mapping off: 0.9x (1080p) |
 | Converting Dolby Vision profile 5 | 2.2x, colours not checked | Not tried |
 | Two conversions at once | Both keep up, about 2x each (4K) | One only; the second is refused with a notification |
 
@@ -182,7 +184,7 @@ so run only one server on that port at a time.
 - Tested on the phones above only. Exynos, Tensor and other chips are untested.
 - At most two videos are converted at once, and one on phones with 4 GB or less.
 - A phone with 4 GB or less does not tone map HDR on the processor. Where its chip cannot either, turn tone mapping off or play the file as it is.
-- Only HDR10 can be converted on the chips. HLG and Dolby Vision profile 5 are tone mapped on the processor.
+- Only HDR10 and HLG can be converted on the chips. Dolby Vision profile 5 is tone mapped on the processor.
 - The memory limits have no measured saving, and Android can still end the server when memory runs short.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
 - Not yet tried on a phone: setting a user's password and switching remote access off.
