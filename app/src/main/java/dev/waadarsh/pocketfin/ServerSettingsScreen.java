@@ -129,8 +129,12 @@ final class ServerSettingsScreen {
 
     void setToneMapping(boolean on) {
         // The whole of the encoding settings is sent back, with the one value changed
-        activity.change(api -> api.send(new ServerApi.Request("POST", ENCODING,
-                new JSONObject(api.get(ENCODING)).put("EnableTonemapping", on).toString())));
+        activity.change(api -> saveToneMapping(api, on));
+    }
+
+    static void saveToneMapping(ServerApi api, boolean on) throws IOException, JSONException {
+        api.send(new ServerApi.Request("POST", ENCODING,
+                new JSONObject(api.get(ENCODING)).put("EnableTonemapping", on).toString()));
     }
 
     void setWebClient(boolean on) {

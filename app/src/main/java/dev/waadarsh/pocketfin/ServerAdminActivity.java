@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -696,8 +697,15 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             try {
                 ServerApi api = new ServerApi(null);
                 ServerApi.finishSetup(api::send, name, password, setup.serverName, setup.language, setup.country);
-                if (!AdminKey.save(this, ServerApi.fetchKey(name, password))) {
+                String key = ServerApi.fetchKey(name, password);
+                if (!AdminKey.save(this, key)) {
                     problem = "This phone could not store the key.";
+                }
+                // Jellyfin starts with it off, and converted HDR then looks washed out
+                try {
+                    ServerSettingsScreen.saveToneMapping(new ServerApi(key), true);
+                } catch (IOException | JSONException e) {
+                    Log.w("ServerAdminActivity", "Tone mapping stays off: " + e.getMessage());
                 }
             } catch (ServerApi.Refused e) {
                 problem = e.code == 401
