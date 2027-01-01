@@ -195,6 +195,9 @@ stays and stays on by default.
 On the S23: posters, rotation, the Server page, renaming and library options. Not tried: first-time setup, anything that
 asks for the phone lock (permissions, API keys, the web client switch), and non-admin library access.
 
+1.18.0: browse, identify, refresh and delete items; per-library languages and sources. On the S23: search, identify,
+refresh, the delete warning (cancelled) and reordering a source. Not tried: confirming a delete, which asks for the phone lock.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
