@@ -95,7 +95,24 @@ fi
 
 chip=0
 [ -e "$root/use-video-chip" ] && chip=1
+# The switch in the app. Jellyfin tone maps on the processor whatever its own setting says.
+keep_tones=1
+[ -e "$root/no-tonemap" ] && [ $tonemapped = 1 ] && keep_tones=0
 if [ $v4l2 = 0 ] && { [ $software = 0 ] || [ $chip = 0 ]; }; then
+    if [ $keep_tones = 0 ]; then
+        # Every argument is put back in turn, the filter without its tone mapping step
+        count=$#
+        while [ $count -gt 0 ]; do
+            arg=$1
+            shift
+            case $arg in
+                *",tonemapx="*":format="*) rest=${arg#*",tonemapx="}; arg=${arg%%",tonemapx="*},format=${rest#*":format="} ;;
+            esac
+            set -- "$@" "$arg"
+            count=$((count - 1))
+        done
+        tonemapped=0
+    fi
     [ $lowmem$tonemapped = 11 ] && refuse tonemap
     exec "$real" "$@"
 fi
@@ -292,6 +309,21 @@ if [ $chip = 1 ]; then
     if [ -n "$width" ] && [ -d "$progress" ]; then
         printf 'source=%sx%s\nhdr=%s\n' "$width" "$height" $hdr >"$progress/$$.info"
     fi
+fi
+
+# The chips keep their tone mapping; what is left to the processor loses it when switched off
+if [ $keep_tones = 0 ] && [ $mode != pipe ] && [ $scaler != gpu ]; then
+    count=$#
+    while [ $count -gt 0 ]; do
+        arg=$1
+        shift
+        case $arg in
+            *",tonemapx="*":format="*) rest=${arg#*",tonemapx="}; arg=${arg%%",tonemapx="*},format=${rest#*":format="} ;;
+        esac
+        set -- "$@" "$arg"
+        count=$((count - 1))
+    done
+    tonemapped=0
 fi
 
 # Only the pipe and the graphics chip tone map HDR away from the processor

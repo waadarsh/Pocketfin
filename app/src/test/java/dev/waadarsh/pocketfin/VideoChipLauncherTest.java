@@ -261,6 +261,21 @@ public class VideoChipLauncherTest {
     }
 
     @Test
+    public void leavesOutToneMappingWhenSwitchedOff() throws Exception {
+        File root = lowMemoryRoot(false, false);
+        write(new File(root, "no-tonemap"), "");
+        write(new File(root, "bin/ffmpeg.bin"), "#!/bin/sh\necho \"$*\" >> \"${0%/*}/calls\"\n");
+        String[] hdr = {"-i", "in.mkv", "-codec:v:0", "libx264", "-vf",
+                "scale=1280:720,tonemapx=tonemap=bt2390:format=yuv420p", "out.ts"};
+
+        // With little memory this would be refused if the tone mapping were still there
+        assertEquals(0, exit(root, hdr));
+        assertEquals("", refusal(root));
+        String calls = new String(Files.readAllBytes(new File(root, "bin/calls").toPath()), StandardCharsets.UTF_8);
+        assertTrue(calls, calls.contains("scale=1280:720,format=yuv420p out.ts"));
+    }
+
+    @Test
     public void convertsTwoVideosAtATimeOtherwise() throws Exception {
         File root = lowMemoryRoot(false, false);
         Files.delete(new File(root, "low-memory").toPath());

@@ -414,6 +414,11 @@ private fun Playback(ui: SettingsUi, actions: SettingsActions) {
             "Transcode with less processor use and heat. Falls back to software if the chip cannot handle a video. HEVC output follows this switch after a server restart.",
             trailing = { Switch(checked = ui.videoChip, onCheckedChange = actions::setVideoChip) },
         )
+        SettingRow(
+            "HDR tone mapping",
+            "Normal colours for converted HDR video. Turn off if HDR will not convert on this phone or is too slow; it then looks washed out.",
+            trailing = { Switch(checked = ui.toneMapping, onCheckedChange = actions::setToneMapping) },
+        )
     }
     Heading("Video chip on this phone")
     SectionCard {

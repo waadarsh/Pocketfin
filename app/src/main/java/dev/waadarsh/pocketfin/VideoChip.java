@@ -39,15 +39,31 @@ public final class VideoChip {
         MemoryProfile.save(encodingXml, MemoryProfile.write(xml, "AllowHevcEncoding", wanted));
     }
 
+    /** Present when HDR is converted without tone mapping; absent, the usual case, means with it. */
+    static final String NO_TONEMAP_FILE = "opt/jellyfin/no-tonemap";
+
+    public static boolean isToneMappingOn() {
+        return !new File(AppPaths.PREFIX_DIR, NO_TONEMAP_FILE).exists();
+    }
+
+    /** Read by the launcher like the video chip switch. Jellyfin's own setting does not reach this. */
+    public static boolean setToneMappingOn(boolean on) {
+        return setFlag(NO_TONEMAP_FILE, !on);
+    }
+
     public static boolean isSwitchedOn() {
         return new File(AppPaths.PREFIX_DIR, SWITCH_FILE).exists();
     }
 
     /** The launcher reads this file at the start of every transcode, so no restart is needed. */
     public static boolean setSwitchedOn(boolean on) {
-        File flag = new File(AppPaths.PREFIX_DIR, SWITCH_FILE);
+        return setFlag(SWITCH_FILE, on);
+    }
+
+    private static boolean setFlag(String path, boolean present) {
+        File flag = new File(AppPaths.PREFIX_DIR, path);
         try {
-            if (on) return flag.exists() || flag.createNewFile();
+            if (present) return flag.exists() || flag.createNewFile();
             return !flag.exists() || flag.delete();
         } catch (IOException e) {
             Log.w(TAG, "Could not change " + flag + ": " + e.getMessage());

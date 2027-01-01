@@ -53,11 +53,6 @@ private fun General(server: ServerInfoRow?, actions: AdminActions, modifier: Mod
             SettingRow("Details language", server.language, onClick = actions::metadataLanguage)
             SettingRow("Details country", server.country, onClick = actions::metadataCountry)
             SettingRow(
-                "HDR tone mapping",
-                "Gives converted HDR video normal colours. When off, it looks washed out.",
-                trailing = { Switch(checked = server.toneMapping, onCheckedChange = actions::setToneMapping) },
-            )
-            SettingRow(
                 "Web client",
                 "When off, there are no web pages and some Jellyfin apps stop working. A change applies when the server restarts.",
                 trailing = { Switch(checked = server.webClient, onCheckedChange = actions::setWebClient) },

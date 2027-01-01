@@ -1998,6 +1998,7 @@ public final class PocketfinActivity extends AppCompatActivity
         settingsUi.setAutoStart(prefs.getBoolean("auto_start_app", prefs.getBoolean("auto_start", false)));
         settingsUi.setStartOnBoot(BootReceiver.isOn(this));
         settingsUi.setVideoChip(VideoChip.isSwitchedOn());
+        settingsUi.setToneMapping(VideoChip.isToneMappingOn());
         settingsUi.setWebTheme(WebTheme.isOn(this));
         refreshMemoryProfile();
         dev.waadarsh.pocketfin.importer.DownloadDetectionManager dm =
@@ -2340,6 +2341,14 @@ public final class PocketfinActivity extends AppCompatActivity
             Toast.makeText(this, "Restart the server to change HEVC output", Toast.LENGTH_LONG).show();
         }
         settingsUi.setVideoChip(VideoChip.isSwitchedOn());
+    }
+
+    @Override
+    public void setToneMapping(boolean on) {
+        if (!VideoChip.setToneMappingOn(on)) {
+            Toast.makeText(this, "Could not save this setting", Toast.LENGTH_SHORT).show();
+        }
+        settingsUi.setToneMapping(VideoChip.isToneMappingOn());
     }
 
     private void refreshMemoryProfile() {

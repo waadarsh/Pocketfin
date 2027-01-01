@@ -58,6 +58,7 @@ class SettingsUi {
     var permissions by mutableStateOf<Permissions?>(null)
     var accounts by mutableStateOf<List<Account>?>(null)
     var videoChip by mutableStateOf(false)
+    var toneMapping by mutableStateOf(true)
     var videoFormats by mutableStateOf(emptyList<VideoSupport.Format>())
     var memoryProfile by mutableStateOf("auto")
     var memorySummary by mutableStateOf("")
@@ -124,6 +125,7 @@ interface SettingsActions {
 
     fun runDiagnostics()
     fun setVideoChip(on: Boolean)
+    fun setToneMapping(on: Boolean)
     fun setWebTheme(on: Boolean)
     fun setOled(on: Boolean)
     fun setMemoryProfile(key: String)

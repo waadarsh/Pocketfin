@@ -66,7 +66,8 @@ final class ConversionRefusals {
     static String message(String reason) {
         if ("tonemap".equals(reason)) {
             return "Converting this HDR video on the processor needs more memory than this phone can "
-                    + "spare. Play it in an app that needs no conversion, or turn on \"Use phone's video chip\".";
+                    + "spare. Play it in an app that needs no conversion, or turn off HDR tone mapping under "
+                    + "Settings, Video chip and codecs.";
         }
         if ("full".equals(reason)) {
             return "Two videos are already being converted, which is all that can run at once. Stop one "
