@@ -156,7 +156,8 @@ if [ $chip = 1 ]; then
     decoder=
     case $filter in
         *"["*tonemap*) ;;
-        *smpte2084*",scale="*",tonemapx="*":format=yuv420p")
+        # PQ is HDR10; arib-std-b67 is HLG
+        *smpte2084*",scale="*",tonemapx="*":format=yuv420p" | *arib-std-b67*",scale="*",tonemapx="*":format=yuv420p")
             case ${filter##*",tonemapx="} in
                 *,*) ;;
                 *) [ "$codec" = hevc ] && decoder=hevc_mediacodec hdr=1 ;;
@@ -210,7 +211,7 @@ if [ $chip = 1 ]; then
             ;;
     esac
 
-    # HDR10: ...,scale=W:H,tonemapx=OPTS:format=yuv420p becomes resize and tone map on the graphics
+    # HDR10 and HLG: ...,scale=W:H,tonemapx=OPTS:format=yuv420p becomes resize and tone map on the graphics
     # chip. The chip decoder hands over 8-bit frames, and without format=p010 the picture turns pink.
     if [ $hdr = 1 ]; then
         chain=${filter%",tonemapx="*}

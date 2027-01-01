@@ -118,6 +118,13 @@ public class VideoChipLauncherTest {
     }
 
     @Test
+    public void toneMapsHlgOnTheGraphicsChipToo() throws Exception {
+        String last = transcode("hevc", HDR.replace("smpte2084", "arib-std-b67"), false);
+        assertTrue(last, last.contains("setparams=color_trc=arib-std-b67,format=p010,hwupload,"));
+        assertTrue(last, last.contains("tonemap_opencl="));
+    }
+
+    @Test
     public void toneMapsOnTheProcessorWithItsOwnDecoderWhereOpenClFails() throws Exception {
         String last = transcode("hevc", HDR, true);
         assertTrue(last, last.startsWith("-i in.mkv"));
