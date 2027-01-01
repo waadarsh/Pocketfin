@@ -17,7 +17,7 @@ import java.nio.file.Files;
 
 /**
  * Tells the person why a video did not play when the FFmpeg launcher refused to convert it to save
- * memory. In the player it looks like any other playback error. The launcher writes the reason to a
+ * memory, or because enough conversions were running. In the player it looks like any other playback error. The launcher writes the reason to a
  * file, which is watched here.
  */
 final class ConversionRefusals {
@@ -67,6 +67,10 @@ final class ConversionRefusals {
         if ("tonemap".equals(reason)) {
             return "Converting this HDR video on the processor needs more memory than this phone can "
                     + "spare. Play it in an app that needs no conversion, or turn on \"Use phone's video chip\".";
+        }
+        if ("full".equals(reason)) {
+            return "Two videos are already being converted, which is all that can run at once. Stop one "
+                    + "of them first. Direct play still works.";
         }
         return "This phone has little memory, so one video is converted at a time. Stop the other one "
                 + "first. Direct play still works.";

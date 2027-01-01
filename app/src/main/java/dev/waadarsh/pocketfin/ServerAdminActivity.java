@@ -739,6 +739,11 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     @Override
+    public void setToneMapping(boolean on) {
+        settings.setToneMapping(on);
+    }
+
+    @Override
     public void setWebClient(boolean on) {
         settings.setWebClient(on);
     }

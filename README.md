@@ -147,6 +147,7 @@ so run only one server on that port at a time.
 - Not tested on a phone with 3 or 4 GB of memory. The memory limits have no measured saving, and Android can still end the server when memory runs short.
 - Several video conversions at once have not been tested.
 - HDR other than HDR10 (for example Dolby Vision profile 5 or HLG) is not converted by the chip path.
+- At most two videos are converted at once, and one on phones with 4 GB or less.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
 - Not yet tried on a phone: first-time setup on an empty server, copying an API key, setting a user's password and switching remote access off.
 

@@ -7,6 +7,7 @@ data class ServerInfoRow(
     val country: String,
     /** Whether the server is to serve Jellyfin's web client from its next start. */
     val webClient: Boolean,
+    val toneMapping: Boolean,
 )
 
 /** [created] is how long ago; [own] is the key these screens use. */
@@ -27,6 +28,7 @@ interface AdminServerActions {
     fun metadataCountry()
     fun setQuickConnect(on: Boolean)
     fun setWebClient(on: Boolean)
+    fun setToneMapping(on: Boolean)
     fun newApiKey()
     fun copyApiKey(token: String)
     fun revokeApiKey(token: String)

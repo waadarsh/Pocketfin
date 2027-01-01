@@ -261,6 +261,29 @@ public class VideoChipLauncherTest {
     }
 
     @Test
+    public void convertsTwoVideosAtATimeOtherwise() throws Exception {
+        File root = lowMemoryRoot(false, false);
+        Files.delete(new File(root, "low-memory").toPath());
+        File hold = new File(root, "bin/hold");
+        write(hold, "");
+        Process first = launch(root, CONVERT);
+        File lock = new File(root, "converting");
+        for (int i = 0; i < 200 && lock.length() == 0; i++) Thread.sleep(50);
+        Process second = launch(root, CONVERT);
+        File other = new File(root, "converting2");
+        for (int i = 0; i < 200 && other.length() == 0; i++) Thread.sleep(50);
+
+        assertEquals(1, exit(root, CONVERT));
+        assertEquals("full", refusal(root));
+
+        Files.delete(hold.toPath());
+        assertTrue(first.waitFor(30, TimeUnit.SECONDS));
+        assertTrue(second.waitFor(30, TimeUnit.SECONDS));
+        assertEquals(0, exit(root, CONVERT));
+        assertEquals("", refusal(root));
+    }
+
+    @Test
     public void copyingTheVideoIsNotAConversion() throws Exception {
         File root = lowMemoryRoot(false, false);
         write(new File(root, "converting"), "1\n");

@@ -54,8 +54,9 @@ public final class MemoryProfile {
 
     /** While this file is there, the FFmpeg launcher holds back heavy conversions. */
     static final String LOW_MEMORY_FILE = "opt/jellyfin/low-memory";
-    /** The launcher's note of the conversion now running on a limited phone. */
+    /** The launcher's notes of the conversions now running: one on a limited phone, otherwise up to two. */
     static final String LOCK_FILE = "opt/jellyfin/converting";
+    static final String SECOND_LOCK_FILE = "opt/jellyfin/converting2";
 
     private MemoryProfile() {}
 
@@ -72,8 +73,10 @@ public final class MemoryProfile {
         File flag = new File(prefixDir, LOW_MEMORY_FILE);
         if (!flag.getParentFile().isDirectory()) return;
         // The server is only just starting, so no conversion of its own is running
-        File lock = new File(prefixDir, LOCK_FILE);
-        if (lock.exists() && !lock.delete()) Log.w(TAG, "Could not remove " + lock);
+        for (String name : new String[]{LOCK_FILE, SECOND_LOCK_FILE}) {
+            File lock = new File(prefixDir, name);
+            if (lock.exists() && !lock.delete()) Log.w(TAG, "Could not remove " + lock);
+        }
         if (effective == Mode.ULTRA_LOW || effective == Mode.LOW) {
             if (!flag.exists() && !flag.createNewFile()) Log.w(TAG, "Could not create " + flag);
         } else if (flag.exists() && !flag.delete()) {

@@ -41,6 +41,8 @@ final class ServerSettingsScreen {
         String country;
     }
 
+    private static final String ENCODING = "/System/Configuration/encoding";
+
     private final ServerAdminActivity activity;
     private JSONObject configuration;
     private volatile List<ServerSettings.Choice> languages = new ArrayList<>();
@@ -56,12 +58,13 @@ final class ServerSettingsScreen {
     void load(ServerApi api, String ownKey) throws IOException, JSONException {
         JSONObject config = new JSONObject(api.get("/System/Configuration"));
         readLists(api);
+        boolean toneMapping = new JSONObject(api.get(ENCODING)).optBoolean("EnableTonemapping");
         List<ServerSettings.ApiKey> keys = ServerSettings.apiKeys(new JSONObject(api.get("/Auth/Keys")));
 
         ServerInfoRow info = new ServerInfoRow(config.optString("ServerName"),
                 ServerSettings.nameOf(languages, config.optString("PreferredMetadataLanguage")),
                 ServerSettings.nameOf(countries, config.optString("MetadataCountryCode")),
-                WebClient.isOn(activity));
+                WebClient.isOn(activity), toneMapping);
         List<ApiKeyRow> keyRows = new ArrayList<>();
         Instant now = Instant.now();
         for (ServerSettings.ApiKey key : keys) {
@@ -124,6 +127,12 @@ final class ServerSettingsScreen {
                 new JSONObject(api.get("/System/Configuration")), field, value)));
     }
 
+    void setToneMapping(boolean on) {
+        // The whole of the encoding settings is sent back, with the one value changed
+        activity.change(api -> api.send(new ServerApi.Request("POST", ENCODING,
+                new JSONObject(api.get(ENCODING)).put("EnableTonemapping", on).toString())));
+    }
+
     void setWebClient(boolean on) {
         if (on) {
             keepWebClient(true);
@@ -141,7 +150,7 @@ final class ServerSettingsScreen {
         activity.ui.setWebClientOff(!on);
         ServerInfoRow now = activity.ui.getServer();
         if (now != null) {
-            activity.ui.setServer(new ServerInfoRow(now.getName(), now.getLanguage(), now.getCountry(), on));
+            activity.ui.setServer(new ServerInfoRow(now.getName(), now.getLanguage(), now.getCountry(), on, now.getToneMapping()));
         }
         Toast.makeText(activity, "Restart the server from Home to apply", Toast.LENGTH_LONG).show();
     }
