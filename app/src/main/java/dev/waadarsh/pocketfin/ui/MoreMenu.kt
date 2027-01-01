@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +31,11 @@ internal fun MoreMenu(description: String, items: List<Pair<String, () -> Unit>>
             Icon(Icons.Filled.MoreVert, description)
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+            // The default is all but invisible on the OLED black
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShapes(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
                 items.forEachIndexed { index, (text, action) ->
                     DropdownMenuItem(
                         onClick = {

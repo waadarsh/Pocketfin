@@ -78,7 +78,8 @@ private fun ColumnScope.Status(ui: ExtrasUi, actions: ExtrasActions) {
         }
     }
     val loaded = when (ui.page) {
-        ExtrasPage.CATALOG -> ui.catalog != null && ui.repositories != null
+        // The catalog itself is waited for where it will appear
+        ExtrasPage.CATALOG -> ui.repositories != null
         ExtrasPage.NETWORK -> ui.network != null
         ExtrasPage.SCHEDULES -> ui.schedules != null
         ExtrasPage.LOGS -> ui.logs != null
@@ -151,7 +152,17 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
             Text("Add repository")
         }
     }
-    val catalog = ui.catalog ?: return
+    val catalog = ui.catalog
+    if (catalog == null) {
+        if (ui.problem == null && ui.busy == null && ui.repositories != null) {
+            SectionTitle("Catalog")
+            SectionCard {
+                Text("The server is reading the repositories. This can take a couple of minutes.")
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+        return
+    }
     SectionTitle("Catalog")
     SearchField("Search", ui.search, { ui.search = it })
     val wanted = ui.search.trim()
