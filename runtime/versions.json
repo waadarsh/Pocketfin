@@ -1,7 +1,7 @@
 {
   "shipped": {
     "jellyfin": "12.4.0",
-    "ffmpeg": "8.1.3"
+    "ffmpeg": "8.1.4"
   },
   "jellyfin": {
     "version": "12.4",
