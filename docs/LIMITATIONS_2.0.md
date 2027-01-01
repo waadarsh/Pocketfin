@@ -13,34 +13,24 @@ can still get the server killed by Android.
 
 **Pocketfin has this too**, in principle. It has not been run on such a phone.
 
-What it has now:
+What 2.0.0 does:
 
-- A memory profile (`MemoryProfile.java`): a .NET heap limit, two encoding threads, throttling and segment
-  removal. Automatic only when the phone reports 3584 MB or less.
+- A memory profile (`MemoryProfile.java`), automatic when the phone reports 4096 MB or less: a .NET heap limit,
+  two encoding threads, throttling and segment removal.
+- One video conversion at a time on those phones, and no HDR tone mapping on the processor. A notification says
+  why a conversion was refused; in the player it looks like a playback error.
+- Hidden screens give up posters and, when Android is short of memory and nothing plays, the web view. From
+  Android 14 a running app is told little beyond "hidden", so the web view is rarely given up.
 - A restart after Android kills the server, limited to 3 in 10 minutes.
 - HDR10 conversion on the chips, which avoids software tone mapping when the video chip switch is on and the
   phone's chips can do it. Its memory saving has not been measured.
 
-Gaps found in the code:
+These steps make a kill less likely; they cannot prevent one. No saving has been measured. One earlier
+measurement on the S23 showed no saving in idle memory with the Low profile (about 400 MB either way), so none
+should be promised.
 
-- A "4 GB" phone that reports more than 3584 MB gets **no limits** on Auto.
-- Nothing limits how many conversions run at once.
-- When the chip path does not apply (other HDR types, switch off, a chip that cannot), tone mapping is in
-  software.
-
-What can be done:
-
-| Step | How | Effort |
-| :--- | :--- | :--- |
-| Cover 4 GB phones | Raise the Auto threshold for the Low profile to about 4096 MB, and change the text that says "less than 4 GB" | Small |
-| One conversion at a time on limited profiles | The app writes a flag, and the FFmpeg launcher refuses a second encode while another is alive, as the heat guard refuses one | Small to medium |
-| No software HDR tone mapping on limited profiles | Refuse it in the launcher, or cap the output size | Small |
-| Free app memory under pressure | Drop cached pictures and the web view when Android asks | Small |
-| Web view in its own process | So that its memory can be reclaimed apart from the app | Medium |
-
-A refused conversion shows in the player as a playback error, so it needs a clear notification. These steps
-make a kill less likely; they cannot prevent one. One earlier measurement on the S23 showed no saving in idle
-memory with the Low profile (about 400 MB either way), so no saving should be promised.
+Still possible: run the web view in its own process, so that its memory can be reclaimed apart from the app.
+Medium.
 
 **Needs a device we do not have:** a 3 or 4 GB phone. Forcing the Low profile on the S23 tests that the settings
 apply and playback still works, not behaviour under memory pressure.
@@ -82,15 +72,15 @@ limitation stays.
 | Android 7 to 15 devices untested | Needs Android 10 or newer. No record of testing across versions | Partly | Remote test phones or user reports. Medium | Yes |
 | No 16 KB page hardware tested | Same. The build checks alignment (`tools/check-16kb.py`) | Yes, with a device | Run on a 16 KB device or a phone with a 16 KB developer option. Small | Yes |
 | OpenCL blocked for apps on Android 16 | Overcome on the S23: the driver is copied into app storage and loaded from there | Done for the S23 | Confirm on other chips | For other chips |
-| Web view not in a separate process | Same | Yes | `android:process` and message passing. Medium | No |
+| Web view not in a separate process | Same. A hidden one can be given up when memory is short | Yes | `android:process` and message passing. Medium | No |
 | No multi-hour endurance test | Same, none recorded | Yes | Play for several hours and record memory, heat and restarts. Small work, long run | No |
 | Playback Reporting plugin logs an error on stop | Not checked. The plugin is offered in the starter pack | Not ours to fix | Watch the log after installing it. Small | No |
-| Connection by custom IP, URL or QR removed | Addresses are shown under "Connect a device". Published addresses are in unreleased 2.0.0 work. No QR code found | Yes | Show the address as a QR code. Small | No |
+| Connection by custom IP, URL or QR removed | Addresses are shown under "Connect a device", and published addresses can be set under Your server, Server. No QR code found | Yes | Show the address as a QR code. Small | No |
 | Server reports `127.0.0.1` as its local address | The default `network.xml` publishes the address the player asked on. Not verified on a phone | Probably done | Read `/System/Info/Public` from another device. Small | No |
 | HDR playback in real clients not tried | HDR10+ clips played on the S23; other clients not recorded | Yes | Try a TV and a browser. Small | Needs those players |
 | No Dolby Vision profile 5 or HDR10+ samples | HDR10+ tried. Dolby Vision profile 5 untried and not on the chip path | Test: yes | Get a sample and see what software conversion does. Small to test | A sample file |
 | Automatic chip-to-software fallback during playback untried | No mid-playback fallback: the choice is made before starting. A stalled HDR converter ends after 15 seconds | Partly | Restart the same conversion in software after a chip failure. Medium | No |
-| Several clients converting at once untested | Same | Yes, test it | Two players against the S23 or S26 Ultra. Small | No |
+| Several clients converting at once untested | Same. Phones with 4 GB or less allow one video conversion | Yes, test it | Two players against the S23 or S26 Ultra. Small | No |
 | Screen-off hosting and Wi-Fi to mobile data switch untried | No recorded test of both. Server DNS is fixed to `8.8.8.8` and `1.1.1.1` | Yes, test it | Screen off, then change networks. Small | No |
 | Replacing a single runtime component untried | Not the same design: Pocketfin patches the whole APK | Not applicable | | |
 | Kotlin and Robolectric updates deferred | Already on Kotlin 2.4.21 and Robolectric 4.18.1 | Done | | |
@@ -106,10 +96,10 @@ limitation stays.
 
 Pocketfin should not state a memory minimum until a low-memory phone has been tried.
 
-## Suggested order for 2.0.0
+## Suggested next steps
 
-1. Raise the Auto memory threshold, and limit conversions to one on limited profiles.
+1. Try a 3 or 4 GB phone, or collect reports from people who have one.
 2. Two-player and screen-off tests on the phones we have.
 3. The compatibility report, so that other chips can be judged from real reports.
 
-The README can then say what was done, but not that either of the first two limitations is gone.
+Neither of the first two limitations can be called gone until such phones have been tried.
