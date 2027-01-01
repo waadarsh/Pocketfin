@@ -32,6 +32,8 @@ import com.fishbowl.app.JellyfinServerService;
 import com.fishbowl.app.JellyfinWebActivity;
 import com.fishbowl.app.PlayingCount;
 import com.fishbowl.app.R;
+import com.fishbowl.app.ServerAdminActivity;
+import com.fishbowl.app.ui.AdminPage;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -43,7 +45,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Android Home Screen Widget Provider for Fishbowl.
- * Three sizes: status and Open; adds the address, Restart and Stop; adds streams, temperature and storage.
+ * Sizes: status and Open; adds the address, Restart and Stop; adds streams, temperature and storage;
+ * adds a row that opens the server screens.
  */
 public class FishbowlWidgetProvider extends AppWidgetProvider {
 
@@ -101,6 +104,8 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
             sizes.put(new SizeF(WidgetFormat.MEDIUM_WIDTH_DP, 100), build(context, WidgetFormat.Size.MEDIUM, status));
             sizes.put(new SizeF(WidgetFormat.MEDIUM_WIDTH_DP, WidgetFormat.LARGE_HEIGHT_DP),
                     build(context, WidgetFormat.Size.LARGE, status));
+            sizes.put(new SizeF(WidgetFormat.MEDIUM_WIDTH_DP, WidgetFormat.FULL_HEIGHT_DP),
+                    build(context, WidgetFormat.Size.FULL, status));
             views = new RemoteViews(sizes);
         } else {
             Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
@@ -229,7 +234,16 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
                 service(context, 105, JellyfinServerService.ACTION_RESTART_ALL, true));
         // Stop only asks; the service is told from the question
         views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcast(context, 107, ACTION_ASK_STOP));
-        if (size != WidgetFormat.Size.LARGE) return views;
+        // The figures and the text by the shape lead into the server screens
+        views.setOnClickPendingIntent(R.id.widget_header, console(context, 110, AdminPage.DASHBOARD));
+        if (size == WidgetFormat.Size.MEDIUM) return views;
+        views.setOnClickPendingIntent(R.id.widget_tile_streams, console(context, 111, AdminPage.DASHBOARD));
+        views.setOnClickPendingIntent(R.id.widget_storage_slot, console(context, 112, AdminPage.DASHBOARD));
+        show(views, R.id.widget_shortcuts, size == WidgetFormat.Size.FULL);
+        views.setOnClickPendingIntent(R.id.widget_go_dashboard, console(context, 113, AdminPage.DASHBOARD));
+        views.setOnClickPendingIntent(R.id.widget_go_libraries, console(context, 114, AdminPage.LIBRARIES));
+        views.setOnClickPendingIntent(R.id.widget_go_users, console(context, 115, AdminPage.USERS));
+        views.setOnClickPendingIntent(R.id.widget_go_server, console(context, 116, AdminPage.SERVER));
 
         int streams = status.running ? sStreams : -1;
         views.setTextViewText(R.id.widget_streams, streams < 0 ? "\u2014" : String.valueOf(streams));
@@ -276,6 +290,11 @@ public class FishbowlWidgetProvider extends AppWidgetProvider {
 
     private static PendingIntent activity(Context context, int code, Intent intent) {
         return PendingIntent.getActivity(context, code, intent, FLAGS);
+    }
+
+    private static PendingIntent console(Context context, int code, AdminPage page) {
+        return activity(context, code, ServerAdminActivity.open(context, page)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     private static PendingIntent broadcast(Context context, int code, String action) {

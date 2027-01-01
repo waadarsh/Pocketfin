@@ -29,6 +29,8 @@ public class WidgetFormatTest {
         assertEquals(WidgetFormat.Size.SMALL, WidgetFormat.size(150, 169));
         assertEquals(WidgetFormat.Size.MEDIUM, WidgetFormat.size(317, 169));
         assertEquals(WidgetFormat.Size.LARGE, WidgetFormat.size(317, 270));
+        assertEquals(WidgetFormat.Size.FULL, WidgetFormat.size(317, 370));
+        assertEquals(WidgetFormat.Size.SMALL, WidgetFormat.size(150, 370));
     }
 
     @Test

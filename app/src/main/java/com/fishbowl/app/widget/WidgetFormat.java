@@ -3,12 +3,14 @@ package com.fishbowl.app.widget;
 /** The widget's wording and thresholds, kept apart from Android so they can be tested. */
 final class WidgetFormat {
 
-    enum Size { SMALL, MEDIUM, LARGE }
+    enum Size { SMALL, MEDIUM, LARGE, FULL }
 
     enum Storage { NORMAL, LOW, CRITICAL }
 
     static final int MEDIUM_WIDTH_DP = 250;
     static final int LARGE_HEIGHT_DP = 256;
+    /** From here the large widget also has its row of server screens. */
+    static final int FULL_HEIGHT_DP = 318;
 
     private WidgetFormat() {}
 
@@ -28,7 +30,8 @@ final class WidgetFormat {
 
     static Size size(int widthDp, int heightDp) {
         if (widthDp < MEDIUM_WIDTH_DP) return Size.SMALL;
-        return heightDp < LARGE_HEIGHT_DP ? Size.MEDIUM : Size.LARGE;
+        if (heightDp < LARGE_HEIGHT_DP) return Size.MEDIUM;
+        return heightDp < FULL_HEIGHT_DP ? Size.LARGE : Size.FULL;
     }
 
     /** What the Stop question says; {@code streams} is below zero when the server was not asked. */
