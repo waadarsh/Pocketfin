@@ -47,7 +47,7 @@ public final class UpdateManager {
     private static final String REPO_OWNER = "waadarsh";
     private static final String REPO_NAME = "Pocketfin";
     private static final String LATEST_RELEASE_URL = "https://api.github.com/repos/" + REPO_OWNER + "/" + REPO_NAME + "/releases/latest";
-    private static final String ALL_RELEASES_URL = "https://api.github.com/repos/" + REPO_OWNER + "/" + REPO_NAME + "/releases?per_page=10";
+    private static final String ALL_RELEASES_URL = "https://api.github.com/repos/" + REPO_OWNER + "/" + REPO_NAME + "/releases?per_page=50";
     private static final String PREFS_NAME = "fishbowl_updates";
     private static final String KEY_LAST_CHECK = "last_check_timestamp";
     private static final String KEY_LATEST_VER_CODE = "latest_version_code";
@@ -408,10 +408,18 @@ public final class UpdateManager {
                         return;
                     }
 
+                    // A phone that skipped releases is shown what each of them changed
+                    String notes = cleanReleaseNotes(body);
+                    int installedCode = getCurrentVersionCode(context);
+                    if (highestVerCode > installedCode) {
+                        notes = notesSince(rawJson.startsWith("[") ? rawJson : null, installedCode,
+                                highestVerCode, CHANNEL_BETA.equalsIgnoreCase(channel), notes);
+                    }
+
                     synchronized (this) {
                         latestVersionCode = highestVerCode;
                         latestVersionName = tagName.startsWith("v") ? tagName.substring(1) : tagName;
-                        latestReleaseNotes = cleanReleaseNotes(body);
+                        latestReleaseNotes = notes;
                         apkUrl = downloadUrl;
                         sha256Url = checksumUrl;
                         patchUrl = smallUrl;
@@ -438,6 +446,37 @@ public final class UpdateManager {
                 }
             }
         });
+    }
+
+    /**
+     * The notes of all the skipped releases, or {@code single} if the list cannot be had. The Stable
+     * check reads only the latest release, so it asks for the list here. Call off the main thread.
+     */
+    private String notesSince(String releases, int installedCode, int offeredCode, boolean betas, String single) {
+        HttpURLConnection connection = null;
+        try {
+            if (releases == null) {
+                connection = (HttpURLConnection) new URL(ALL_RELEASES_URL).openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                connection.setRequestProperty("User-Agent", "Fishbowl-Updater");
+                connection.setRequestProperty("Accept", "application/vnd.github.v3+json");
+                if (connection.getResponseCode() != 200) return single;
+                StringBuilder text = new StringBuilder();
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                        connection.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    for (String line; (line = in.readLine()) != null; ) text.append(line);
+                }
+                releases = text.toString();
+            }
+            String all = ReleaseNotes.since(releases, installedCode, offeredCode, betas);
+            return all.isEmpty() ? single : all;
+        } catch (IOException | org.json.JSONException e) {
+            Log.w(TAG, "Could not read the notes of skipped releases: " + e.getMessage());
+            return single;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     /** The HTTPS address of the release asset with exactly this name, or empty. */

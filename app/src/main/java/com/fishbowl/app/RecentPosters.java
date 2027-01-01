@@ -86,6 +86,17 @@ final class RecentPosters {
         }), handler::post, SystemClock::elapsedRealtime);
     }
 
+    /** Lets go of the pictures to free memory. The next {@link #update} reads them again. */
+    void trim() {
+        generation++;
+        read = false;
+        reading = false;
+        posters = Collections.emptyList();
+        if (screen != null) screen.accept(posters);
+        // After any read still running, which would otherwise fill the cache again
+        worker.execute(pictures::clear);
+    }
+
     /**
      * @param visible whether the posters are on screen
      * @param ready whether the server answers

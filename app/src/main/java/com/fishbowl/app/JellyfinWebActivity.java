@@ -6,6 +6,7 @@ import com.fishbowl.app.ui.WebViews;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.media.AudioManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -50,6 +51,7 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
     private WebChromeClient.CustomViewCallback customViewCallback;
     private JellyfinController controller;
     private boolean loaded = false;
+    private boolean visible;
     private String customUrl = null;
     private String customTitle = null;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -481,9 +483,36 @@ public final class JellyfinWebActivity extends AppCompatActivity implements Jell
     @Override
     protected void onStart() {
         super.onStart();
+        visible = true;
         // Match the strip behind the status bar to the bar above the page
         View content = findViewById(android.R.id.content);
         if (content != null) content.setBackgroundColor(com.fishbowl.app.ui.Oled.wanted(this) ? COLOR_BG : Color.parseColor("#101526"));
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (web == null || level < TRIM_MEMORY_RUNNING_CRITICAL) return;
+        AudioManager audio = getSystemService(AudioManager.class);
+        // Closing the screen frees the web view; onDestroy destroys it
+        if (releasesWebView(level, visible, audio != null && audio.isMusicActive())) finish();
+        else web.clearCache(false); // only what is held in memory; the copy on disk stays
+    }
+
+    /**
+     * Whether the page may be given up. Never while it is on screen or anything is playing, and not
+     * just for being hidden: a short look at another app must not lose the place.
+     */
+    @SuppressWarnings("deprecation") // the running levels are no longer sent from Android 14
+    static boolean releasesWebView(int level, boolean visible, boolean playing) {
+        return !visible && !playing
+                && (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND);
     }
 
     /**

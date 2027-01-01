@@ -37,9 +37,58 @@ if [ -e "$root/too-hot" ] && [ $((v4l2 + software + av1)) -gt 0 ]; then
     exit 1
 fi
 
+# On a phone with little memory (Pocketfin writes low-memory as the server starts) one video is
+# converted at a time, and HDR is not tone mapped on the processor. The app watches "refused" and
+# tells the person why.
+lowmem=0 tonemapped=0
+[ -e "$root/low-memory" ] && [ $((v4l2 + software + av1)) -gt 0 ] && lowmem=1
+case $filter in
+    *tonemap_*) ;;
+    *tonemap*) tonemapped=1 ;;
+esac
+
+refuse() {
+    echo "$1" >"$root/refused"
+    echo "Pocketfin: not converted, to save memory ($1)" >&2
+    exit 1
+}
+
+if [ $lowmem = 1 ]; then
+    # Holds this process's number, which FFmpeg keeps through exec, so nothing has to release it
+    lock=$root/converting
+    waits=0
+    until (set -C; echo $$ >"$lock") 2>/dev/null; do
+        other= comm= state= alive=0
+        read -r other 2>/dev/null <"$lock"
+        case $other in
+            "" | *[!0-9]*) ;;
+            *) read -r pid comm state rest 2>/dev/null <"/proc/$other/stat" ;;
+        esac
+        case $state in
+            [ZX]) ;;
+            *) case $comm in *ffmpeg* | "(sh)") alive=1 ;; esac ;;
+        esac
+        # Jellyfin ends the old conversion before a seek starts the next, so give it a moment
+        if [ $waits -ge 30 ]; then
+            [ $alive = 1 ] && refuse busy
+            break
+        fi
+        # A lock with nothing in it may still be being written; one whose process has gone is left over
+        if [ $alive = 0 ] && { [ -n "$other" ] || [ $waits -gt 5 ]; }; then
+            rm -f "$lock"
+        else
+            sleep 0.1
+        fi
+        waits=$((waits + 1))
+    done
+fi
+
 chip=0
 [ -e "$root/use-video-chip" ] && chip=1
-[ $v4l2 = 1 ] || { [ $software = 1 ] && [ $chip = 1 ]; } || exec "$real" "$@"
+if [ $v4l2 = 0 ] && { [ $software = 0 ] || [ $chip = 0 ]; }; then
+    [ $lowmem$tonemapped = 11 ] && refuse tonemap
+    exec "$real" "$@"
+fi
 
 progress=$root/progress
 if [ $((v4l2 + software)) -gt 0 ] && { [ -d "$progress" ] || mkdir -p "$progress" 2>/dev/null; }; then
@@ -233,6 +282,11 @@ if [ $chip = 1 ]; then
     if [ -n "$width" ] && [ -d "$progress" ]; then
         printf 'source=%sx%s\nhdr=%s\n' "$width" "$height" $hdr >"$progress/$$.info"
     fi
+fi
+
+# Only the pipe and the graphics chip tone map HDR away from the processor
+if [ $lowmem$tonemapped = 11 ] && [ $mode != pipe ] && [ $hdr$scaler != 1gpu ]; then
+    refuse tonemap
 fi
 
 # How far the conversion has got, for the graph on Pocketfin's Home screen

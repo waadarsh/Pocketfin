@@ -13,7 +13,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -42,6 +44,34 @@ final class ReleaseNotes {
     private ReleaseNotes() {
     }
 
+    /**
+     * The notes of every release newer than {@code installedCode} up to {@code offeredCode}, newest
+     * first, each under its version. The Stable channel leaves betas out. Empty when the list holds
+     * no more than the offered release itself, whose own notes then serve.
+     */
+    static String since(String json, int installedCode, int offeredCode, boolean betas) throws JSONException {
+        JSONArray releases = new JSONArray(json);
+        TreeMap<Integer, String> found = new TreeMap<>(Collections.reverseOrder());
+        for (int i = 0; i < releases.length(); i++) {
+            JSONObject release = releases.getJSONObject(i);
+            String tag = release.optString("tag_name", "");
+            Matcher version = TAG.matcher(tag);
+            if (release.optBoolean("draft") || !version.matches()) continue;
+            if (!betas && (release.optBoolean("prerelease") || version.group(4) != null)) continue;
+            String body = release.isNull("body") ? "" : release.optString("body", "");
+            int code = codeIn(body, version);
+            if (code <= installedCode || code > offeredCode) continue;
+            String notes = CODE.matcher(body).replaceAll("").replace("\r", "").trim();
+            found.put(code, "## Version " + tag.substring(1) + "\n" + (notes.isEmpty() ? "No release notes." : notes));
+        }
+        return found.size() < 2 ? "" : String.join("\n\n", found.values());
+    }
+
+    private static int codeIn(String body, Matcher version) {
+        Matcher code = CODE.matcher(body);
+        return code.find() ? Integer.parseInt(code.group(1)) : codeOf(version);
+    }
+
     /** The app versions in a GitHub release list, newest first. Drafts and other releases are left out. */
     static List<Entry> parse(String json) throws JSONException {
         JSONArray releases = new JSONArray(json);
@@ -52,10 +82,9 @@ final class ReleaseNotes {
             Matcher version = TAG.matcher(tag);
             if (release.optBoolean("draft") || !version.matches()) continue;
             String body = release.isNull("body") ? "" : release.optString("body", "");
-            Matcher code = CODE.matcher(body);
             String date = release.isNull("published_at") ? "" : release.optString("published_at", "");
             entries.add(new Entry(tag.substring(1), date.length() >= 10 ? date.substring(0, 10) : "",
-                    code.find() ? Integer.parseInt(code.group(1)) : codeOf(version), lines(body)));
+                    codeIn(body, version), lines(body)));
         }
         entries.sort((a, b) -> Integer.compare(b.code, a.code));
         return entries;

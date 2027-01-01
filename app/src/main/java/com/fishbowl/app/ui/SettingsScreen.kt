@@ -661,9 +661,9 @@ private fun RuntimeState(ui: SettingsUi, modifier: Modifier = Modifier) {
 }
 
 private val MEMORY_PROFILES = listOf(
-    Triple("auto", "Auto", "Limits only phones with less than 4 GB"),
+    Triple("auto", "Auto", "Limits only phones with 4 GB or less"),
     Triple("ultra_low", "Ultra-low", "For phones with 1 to 2 GB"),
-    Triple("low", "Low", "For phones with 3 GB"),
+    Triple("low", "Low", "For phones with 3 to 4 GB"),
     Triple("balanced", "Balanced", "No limits"),
 )
 
