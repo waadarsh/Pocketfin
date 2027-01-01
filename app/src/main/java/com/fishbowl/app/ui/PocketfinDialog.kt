@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberSliderState
@@ -11,7 +14,6 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,13 +34,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -343,7 +340,18 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(Dimens.s),
                     ) {
-                        blocks.forEach { Block(it) }
+                        // Rows that follow one another are one group
+                        var next = 0
+                        while (next < blocks.size) {
+                            val block = blocks[next++]
+                            if (block is RowBlock) {
+                                val rows = mutableListOf<Any>(block)
+                                while (next < blocks.size && blocks[next] is RowBlock) rows.add(blocks[next++])
+                                Group { rows.forEach { Block(it) } }
+                            } else {
+                                Block(block)
+                            }
+                        }
                     }
                     if (buttons.isNotEmpty()) Buttons()
                 }
@@ -434,12 +442,16 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     Text(block.format(block.max.toFloat()), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            is FieldBlock -> if (block.visible) TextField(
+            is FieldBlock -> if (block.visible) AppTextField(
                 value = block.value,
                 onValueChange = {
                     block.value = it
                     block.onChange?.run()
                 },
+                label = block.label,
+                modifier = modifier,
+                // The dialog is itself a step up, so its fields go one further
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
                 keyboardOptions = when {
                     block.secret -> KeyboardOptions(
                         keyboardType = if (block.numeric) KeyboardType.NumberPassword else KeyboardType.Password,
@@ -447,7 +459,6 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     block.numeric -> KeyboardOptions(keyboardType = KeyboardType.Number)
                     else -> KeyboardOptions.Default
                 },
-                label = { Text(block.label) },
                 visualTransformation = if (block.secret && !block.revealed) {
                     PasswordVisualTransformation()
                 } else {
@@ -455,7 +466,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 },
                 trailingIcon = if (block.secret) {
                     {
-                        IconButton(onClick = { block.revealed = !block.revealed }) {
+                        IconButton(onClick = { block.revealed = !block.revealed }, shapes = IconButtonDefaults.shapes()) {
                             Icon(
                                 painterResource(if (block.revealed) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                 contentDescription = if (block.revealed) "Hide password" else "Show password",
@@ -465,15 +476,6 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 } else {
                     null
                 },
-                singleLine = true,
-                modifier = modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
             )
             is ButtonBlock -> KindButton(block.label, block.kind, block.enabled, block.onClick::run, modifier.fillMaxWidth())
             is ButtonPairBlock -> Row(
@@ -484,38 +486,38 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                     KindButton(it.label, it.kind, it.enabled, it.onClick::run, Modifier.weight(1f))
                 }
             }
-            is SwitchBlock -> Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            is SwitchBlock -> Row(
+                modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.m),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(block.title, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        block.detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (block.detail.isNotEmpty()) {
+                        Text(
+                            block.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Switch(block.checked, onCheckedChange = {
                     block.checked = it
                     block.onChange(it)
                 })
             }
-            is RowBlock -> Surface(
-                onClick = { block.onClick?.run() },
-                modifier = modifier.fillMaxWidth(),
-                enabled = block.onClick != null,
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                ListItem(
-                    headlineContent = { Text(block.title) },
-                    supportingContent = if (block.detail.isEmpty()) null else ({ Text(block.detail) }),
-                    trailingContent = if (block.value.isEmpty()) {
-                        null
-                    } else {
-                        ({ Text(block.value, color = toneColor(block.tone), style = MaterialTheme.typography.labelLarge) })
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
+            is RowBlock -> SettingRow(
+                block.title,
+                block.detail.ifEmpty { null },
+                modifier,
+                onClick = block.onClick?.let { action -> { action.run() } },
+                trailing = if (block.value.isEmpty()) {
+                    null
+                } else {
+                    ({ Text(block.value, color = toneColor(block.tone), style = MaterialTheme.typography.labelLarge) })
+                },
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
             is ChoiceBlock -> if (block.options.size > 3) FlowRow(
                 modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.s),
@@ -556,9 +558,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                 modifier = modifier.fillMaxWidth(),
                 valueFormatter = block.format,
             )
-            LoadingBlock -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                LoadingIndicator(Modifier.size(Dimens.statusBadge))
-            }
+            LoadingBlock -> Loading(modifier)
         }
     }
 }
@@ -616,11 +616,12 @@ internal fun KindButton(
     modifier: Modifier = Modifier,
 ) {
     when (kind) {
-        ButtonKind.PRIMARY -> Button(onClick, modifier, enabled) { Text(label) }
-        ButtonKind.TONAL -> FilledTonalButton(onClick, modifier, enabled) { Text(label) }
-        ButtonKind.PLAIN -> TextButton(onClick, modifier, enabled) { Text(label) }
+        ButtonKind.PRIMARY -> Button(onClick, shapes = ButtonDefaults.shapes(), modifier, enabled) { Text(label) }
+        ButtonKind.TONAL -> FilledTonalButton(onClick, shapes = ButtonDefaults.shapes(), modifier, enabled) { Text(label) }
+        ButtonKind.PLAIN -> TextButton(onClick, shapes = ButtonDefaults.shapes(), modifier, enabled) { Text(label) }
         ButtonKind.RED -> Button(
             onClick,
+            shapes = ButtonDefaults.shapes(),
             modifier,
             enabled,
             colors = ButtonDefaults.buttonColors(
@@ -631,6 +632,7 @@ internal fun KindButton(
         ) { Text(label) }
         ButtonKind.DANGER -> OutlinedButton(
             onClick,
+            shapes = ButtonDefaults.shapes(),
             modifier,
             enabled,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

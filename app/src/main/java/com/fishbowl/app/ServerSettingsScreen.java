@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import com.fishbowl.app.ui.ApiKeyRow;
 import com.fishbowl.app.ui.ButtonKind;
+import com.fishbowl.app.ui.ChoicePicker;
 import com.fishbowl.app.ui.FieldBlock;
 import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.ServerInfoRow;
@@ -99,11 +100,17 @@ final class ServerSettingsScreen {
     }
 
     void metadataLanguage() {
-        pick("Details language", languages, code -> save("PreferredMetadataLanguage", code));
+        pick(activity, "Details language", languages, configured("PreferredMetadataLanguage"),
+                choice -> save("PreferredMetadataLanguage", choice.code));
     }
 
     void metadataCountry() {
-        pick("Details country", countries, code -> save("MetadataCountryCode", code));
+        pick(activity, "Details country", countries, configured("MetadataCountryCode"),
+                choice -> save("MetadataCountryCode", choice.code));
+    }
+
+    private String configured(String field) {
+        return configuration == null ? "" : configuration.optString(field);
     }
 
     /** Also the button on the Users page, where the configuration has not been read. */
@@ -139,26 +146,17 @@ final class ServerSettingsScreen {
         Toast.makeText(activity, "Restart the server from Home to apply", Toast.LENGTH_LONG).show();
     }
 
-    /** A list to pick from, narrowed by what is typed. */
-    private void pick(String title, List<ServerSettings.Choice> choices, Consumer<String> picked) {
-        PocketfinDialog d = new PocketfinDialog(activity).title(title);
-        FieldBlock filter = d.field("Search");
-        int mark = d.mark();
-        Runnable fill = () -> {
-            d.cutTo(mark);
-            String wanted = filter.getValue().trim().toLowerCase(Locale.ROOT);
-            for (ServerSettings.Choice choice : choices) {
-                if (!choice.name.toLowerCase(Locale.ROOT).contains(wanted)) continue;
-                d.row(choice.name, "", "", Tone.NORMAL, () -> {
-                    d.dismiss();
-                    picked.accept(choice.code);
-                });
-            }
-        };
-        filter.setOnChange(fill);
-        fill.run();
-        d.button("Cancel");
-        d.show();
+    /** A list to pick from, narrowed by what is typed, with {@code current} marked. */
+    static void pick(Context context, String title, List<ServerSettings.Choice> choices, String current,
+            Consumer<ServerSettings.Choice> picked) {
+        String[] names = new String[choices.size()];
+        int selected = -1;
+        for (int i = 0; i < names.length; i++) {
+            ServerSettings.Choice choice = choices.get(i);
+            names[i] = choice.name;
+            if (selected < 0 && choice.code.equalsIgnoreCase(current)) selected = i;
+        }
+        ChoicePicker.show(context, title, names, selected, index -> picked.accept(choices.get(index)));
     }
 
     // First-time setup
@@ -187,8 +185,8 @@ final class ServerSettingsScreen {
             if (languages.isEmpty()) return;
             setup.serverName = name.getValue();
             d.dismiss();
-            pick("Details language", languages, code -> {
-                setup.language = code;
+            pick(activity, "Details language", languages, setup.language, choice -> {
+                setup.language = choice.code;
                 askForDetails(setup, done);
             });
         });
@@ -196,8 +194,8 @@ final class ServerSettingsScreen {
             if (countries.isEmpty()) return;
             setup.serverName = name.getValue();
             d.dismiss();
-            pick("Details country", countries, code -> {
-                setup.country = code;
+            pick(activity, "Details country", countries, setup.country, choice -> {
+                setup.country = choice.code;
                 askForDetails(setup, done);
             });
         });

@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
@@ -20,19 +23,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -138,43 +137,35 @@ private fun Page(
 @Composable
 private fun Gate(stage: AdminStage, webClientOff: Boolean, actions: AdminActions, modifier: Modifier = Modifier) {
     if (stage == AdminStage.LOADING || stage == AdminStage.READY) {
-        LoadingIndicator(modifier.size(Dimens.statusBadge))
+        Loading(modifier)
         return
     }
     SectionCard(modifier) {
         when (stage) {
             AdminStage.OFF -> {
                 StatusRow("Server not answering", "Start it from Home, then try again.", Status.Off)
-                Button(onClick = actions::retry) { Text("Try again") }
+                Button(onClick = actions::retry, shapes = ButtonDefaults.shapes()) { Text("Try again") }
             }
             AdminStage.SETUP -> {
                 Text("This server is new. Make its administrator account here; there is no web setup to go through.")
-                Button(onClick = actions::setUpServer) { Text("Set up your server") }
+                Button(onClick = actions::setUpServer, shapes = ButtonDefaults.shapes()) { Text("Set up your server") }
             }
             else -> {
                 Text(
                     "Sign in once as an administrator. Pocketfin keeps a key from the server, " +
                         "encrypted on this phone, and not your password.",
                 )
-                Button(onClick = actions::signIn) { Text("Sign in") }
+                Button(onClick = actions::signIn, shapes = ButtonDefaults.shapes()) { Text("Sign in") }
             }
         }
         // The switch is on the Server page, which cannot be reached from here: someone who has
         // forgotten the password needs the web pages to get it back
         if (webClientOff && stage != AdminStage.SETUP) {
-            TextButton(onClick = { actions.setWebClient(true) }) { Text("Turn the web client back on") }
+            TextButton(onClick = { actions.setWebClient(true) }, shapes = ButtonDefaults.shapes()) {
+                Text("Turn the web client back on")
+            }
         }
     }
-}
-
-@Composable
-private fun Heading(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier.padding(start = Dimens.xs, top = Dimens.s),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
 }
 
 /** A card's first line: a round badge, a name and what there is to say about it. */
@@ -231,7 +222,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
             ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
             Glance(ui, actions, waiting)
 
-            Heading("Tasks")
+            SectionTitle("Tasks")
             val jobs = ui.jobs
             if (jobs == null) {
                 Placeholder(waiting, Dimens.skeletonRow)
@@ -260,7 +251,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
             PosterSection(ui.posters, openable = !ui.webClientOff)
             val log = ui.log
             if (log == null) {
-                Heading("Activity")
+                SectionTitle("Activity")
                 repeat(3) { Placeholder(waiting, Dimens.skeletonRow) }
             } else {
                 Activity(log)
@@ -334,7 +325,7 @@ private fun Glance(ui: AdminUi, actions: AdminActions, waiting: Boolean, modifie
         }
     } else if (waiting) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-            Heading("At a glance")
+            SectionTitle("At a glance")
             CardGrid(Dimens.tileMin, level = false) {
                 repeat(4) { Placeholder(true, Dimens.skeletonTile) }
             }
@@ -354,7 +345,7 @@ private fun Tasks(jobs: List<JobRow>, actions: AdminActions, modifier: Modifier 
             }
         }
         RowCard {
-            TextButton(onClick = { allTasks = !allTasks }, Modifier.fillMaxWidth()) {
+            TextButton(onClick = { allTasks = !allTasks }, shapes = ButtonDefaults.shapes(), Modifier.fillMaxWidth()) {
                 Text(if (allTasks) "Hide other tasks" else "Show all tasks")
             }
         }
@@ -430,7 +421,7 @@ private fun LibraryStats(counts: List<CountRow>?, plays: PlaysChart?, waiting: B
         listOfNotNull(plays?.let { weekStat(it, number) })
     if (stats.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        Heading("In your libraries")
+        SectionTitle("In your libraries")
         StatGrid(stats)
     }
 }
@@ -522,7 +513,7 @@ private fun Storage(disks: List<DiskRow>, modifier: Modifier = Modifier) {
 private fun Activity(log: List<LogRow>, modifier: Modifier = Modifier) {
     var all by rememberSaveable { mutableStateOf(false) }
     Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        Heading("Activity")
+        SectionTitle("Activity")
         SectionCard {
             if (log.isEmpty()) Muted("Nothing has happened yet.")
             val problem = MaterialTheme.colorScheme.error
@@ -538,7 +529,7 @@ private fun Activity(log: List<LogRow>, modifier: Modifier = Modifier) {
                 },
             )
             if (log.size > SHORT_LOG) {
-                TextButton(onClick = { all = !all }, Modifier.fillMaxWidth()) {
+                TextButton(onClick = { all = !all }, shapes = ButtonDefaults.shapes(), Modifier.fillMaxWidth()) {
                     Text(if (all) "Show less" else "Show more")
                 }
             }
@@ -556,7 +547,7 @@ private fun Job(job: JobRow, actions: AdminActions, modifier: Modifier = Modifie
             job.name,
             if (job.running) "${(job.progress * 100).roundToInt()}%" else job.lastResult.ifEmpty { "Not run yet" },
             trailing = {
-                TextButton(onClick = { actions.runTask(job.id, !job.running) }) {
+                TextButton(onClick = { actions.runTask(job.id, !job.running) }, shapes = ButtonDefaults.shapes()) {
                     Text(if (job.running) "Stop" else "Run")
                 }
             },
@@ -579,7 +570,9 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
     // The scan started above is watched here, not only on the dashboard
     ui.jobs?.firstOrNull { it.libraryScan && it.running }?.let { Job(it, actions) }
     if (ui.libraries.isNotEmpty()) {
-        FilledTonalButton(onClick = actions::browseItems, Modifier.fillMaxWidth()) { Text("Browse and fix items") }
+        FilledTonalButton(onClick = actions::browseItems, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+            Text("Browse and fix items")
+        }
     }
     if (ui.libraries.isEmpty()) {
         SectionCard { Text("No libraries yet. Add one and pick the folder that holds its files.") }
@@ -611,7 +604,7 @@ private fun LibraryCard(library: LibraryRow, actions: AdminActions, modifier: Mo
                                 else -> null
                             },
                             trailing = {
-                                IconButton(onClick = { actions.removeFolder(library.name, folder.path) }) {
+                                IconButton(onClick = { actions.removeFolder(library.name, folder.path) }, shapes = IconButtonDefaults.shapes()) {
                                     Icon(painterResource(R.drawable.ic_close), "Remove folder", Modifier.size(Dimens.icon))
                                 }
                             },
@@ -619,6 +612,7 @@ private fun LibraryCard(library: LibraryRow, actions: AdminActions, modifier: Mo
                         if (folder.missing) {
                             FilledTonalButton(
                                 onClick = { actions.moveFolder(library.name, folder.path) },
+                                shapes = ButtonDefaults.shapes(),
                                 modifier = Modifier.underRow(),
                             ) { Text("Choose where it is now") }
                         }
@@ -626,36 +620,31 @@ private fun LibraryCard(library: LibraryRow, actions: AdminActions, modifier: Mo
                 }
             }
         }
-        FilledTonalButton(onClick = { actions.addFolder(library.name) }, Modifier.fillMaxWidth()) { Text("Add folder") }
+        FilledTonalButton(onClick = { actions.addFolder(library.name) }, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+            Text("Add folder")
+        }
     }
 }
 
 /** What is done to a library now and then, out of the way of what is done often. */
 @Composable
 private fun LibraryMenu(library: String, actions: AdminActions, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More for $library") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            @Composable
-            fun item(text: String, action: (String) -> Unit) {
-                DropdownMenuItem(text = { Text(text) }, onClick = {
-                    open = false
-                    action(library)
-                })
-            }
-            item("Rename", actions::renameLibrary)
-            item("Options", actions::libraryOptions)
-            item("Languages and sources", actions::librarySources)
-            item("Remove library", actions::removeLibrary)
-        }
-    }
+    MoreMenu(
+        "More for $library",
+        listOf(
+            "Rename" to { actions.renameLibrary(library) },
+            "Options" to { actions.libraryOptions(library) },
+            "Languages and sources" to { actions.librarySources(library) },
+            "Remove library" to { actions.removeLibrary(library) },
+        ),
+        modifier,
+    )
 }
 
 @Composable
 private fun Devices(devices: List<DeviceRow>?, actions: AdminActions, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        Heading("Signed-in devices")
+        SectionTitle("Signed-in devices")
         if (devices == null) {
             Placeholder(true, Dimens.skeletonTile)
             return@Column
@@ -666,11 +655,11 @@ private fun Devices(devices: List<DeviceRow>?, actions: AdminActions, modifier: 
             } else {
                 DeviceTable(devices)
             }
-            FilledTonalButton(onClick = actions::showDeviceChecks, Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = actions::showDeviceChecks, shapes = ButtonDefaults.shapes(), Modifier.fillMaxWidth()) {
                 Text("What each device plays…")
             }
             if (devices.any { !it.own }) {
-                FilledTonalButton(onClick = actions::chooseDeviceToSignOut, Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = actions::chooseDeviceToSignOut, shapes = ButtonDefaults.shapes(), Modifier.fillMaxWidth()) {
                     Text("Sign out a device…")
                 }
             }
@@ -705,13 +694,19 @@ private fun QuickConnectCard(on: Boolean, users: List<UserRow>, actions: AdminAc
             Muted("Sign in a TV or another device with the code it shows, without typing a password there.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                 users.forEach {
-                    FilledTonalButton(onClick = { actions.quickConnect(it.id) }) { Text("Sign in as ${it.name}") }
+                    FilledTonalButton(onClick = { actions.quickConnect(it.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Sign in as ${it.name}")
+                    }
                 }
-                TextButton(onClick = { actions.setQuickConnect(false) }) { Text("Turn off") }
+                TextButton(onClick = { actions.setQuickConnect(false) }, shapes = ButtonDefaults.shapes()) {
+                    Text("Turn off")
+                }
             }
         } else {
             Muted("It is off on this server.")
-            FilledTonalButton(onClick = { actions.setQuickConnect(true) }) { Text("Turn on") }
+            FilledTonalButton(onClick = { actions.setQuickConnect(true) }, shapes = ButtonDefaults.shapes()) {
+                Text("Turn on")
+            }
         }
     }
 }
@@ -732,12 +727,19 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
                     Text(user.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized)
                 })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                    FilledTonalButton(onClick = { actions.userLibraries(user.id) }) { Text("Libraries") }
-                    OutlinedButton(onClick = { actions.userPassword(user.id) }) { Text("Password") }
-                    OutlinedButton(onClick = { actions.userPermissions(user.id) }) { Text("Permissions") }
+                    FilledTonalButton(onClick = { actions.userLibraries(user.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Libraries")
+                    }
+                    OutlinedButton(onClick = { actions.userPassword(user.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Password")
+                    }
+                    OutlinedButton(onClick = { actions.userPermissions(user.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Permissions")
+                    }
                     if (user.canDelete) {
                         TextButton(
                             onClick = { actions.deleteUser(user.id) },
+                            shapes = ButtonDefaults.shapes(),
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Delete") }
                     }

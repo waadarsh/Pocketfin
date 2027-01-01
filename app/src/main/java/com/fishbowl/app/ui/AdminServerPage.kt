@@ -1,12 +1,15 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -29,16 +32,6 @@ internal fun ServerPage(ui: AdminUi, actions: AdminActions, modifier: Modifier =
         ApiKeys(ui.apiKeys, actions)
         ServerExtrasLinks()
     }
-}
-
-@Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier.padding(start = Dimens.xs, top = Dimens.s),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -87,17 +80,19 @@ private fun ApiKeys(keys: List<ApiKeyRow>?, actions: AdminActions, modifier: Mod
                 }
             }
         }
-        FilledTonalButton(onClick = actions::newApiKey, Modifier.fillMaxWidth()) { Text("New API key") }
+        FilledTonalButton(onClick = actions::newApiKey, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+            Text("New API key")
+        }
     }
 }
 
 @Composable
 private fun KeyButtons(token: String, actions: AdminActions, modifier: Modifier = Modifier) {
     Row(modifier) {
-        IconButton(onClick = { actions.copyApiKey(token) }) {
+        IconButton(onClick = { actions.copyApiKey(token) }, shapes = IconButtonDefaults.shapes()) {
             Icon(painterResource(R.drawable.ic_copy), "Copy key", Modifier.size(Dimens.icon))
         }
-        IconButton(onClick = { actions.revokeApiKey(token) }) {
+        IconButton(onClick = { actions.revokeApiKey(token) }, shapes = IconButtonDefaults.shapes()) {
             Icon(painterResource(R.drawable.ic_close), "Revoke key", Modifier.size(Dimens.icon))
         }
     }

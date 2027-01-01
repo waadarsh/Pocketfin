@@ -1,5 +1,10 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.foundation.lazy.itemsIndexed
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,11 +30,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -51,7 +52,7 @@ private fun ItemsScreen(ui: ItemsUi, actions: ItemsActions) {
     val item = ui.item
     val identify = ui.identify
     val list = rememberLazyListState()
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+    Column(Modifier.fillMaxSize().padding(top = Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         PageTitle(
             when {
                 identify != null -> "Identify"
@@ -61,7 +62,7 @@ private fun ItemsScreen(ui: ItemsUi, actions: ItemsActions) {
             onBack = actions::back,
         )
         if (ui.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-        if (ui.problem.isNotEmpty()) Text(ui.problem, color = MaterialTheme.colorScheme.error)
+        if (ui.problem.isNotEmpty()) Problem(ui.problem)
         // Each view keeps its own place; the list's is kept while an item is open
         when {
             item != null && identify != null -> IdentifyView(ui, item, identify, actions)
@@ -80,13 +81,11 @@ private fun Field(
     modifier: Modifier = Modifier,
     number: Boolean = false,
 ) {
-    TextField(
+    AppTextField(
         value,
         onChange,
-        modifier.fillMaxWidth(),
-        label = { Text(label) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.large,
+        label,
+        modifier,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (number) KeyboardType.Number else KeyboardType.Text,
             imeAction = ImeAction.Search,
@@ -107,7 +106,7 @@ private fun ListView(ui: ItemsUi, actions: ItemsActions, state: LazyListState) {
         if (ui.parent == null) {
             item {
                 Column(Modifier.padding(bottom = Dimens.s), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                    Field("Search by name", ui.search, { ui.search = it }, actions::search)
+                    SearchField("Search by name", ui.search, { ui.search = it }, onSearch = actions::search, clearable = false)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                         FilterChip(ui.library == null, { actions.chooseLibrary(null) }, { Text("All") })
                         ui.libraries.forEach {
@@ -121,14 +120,15 @@ private fun ListView(ui: ItemsUi, actions: ItemsActions, state: LazyListState) {
             if (rows.isEmpty() && !ui.busy) {
                 item { Muted("Nothing found.") }
             }
-            items(rows, key = { it.id }) { row ->
-                SettingRow(row.title, row.detail, onClick = { actions.open(row.id) })
+            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                SettingRow(row.title, row.detail, onClick = { actions.open(row.id) }, shape = groupShape(index, rows.size))
             }
             if (rows.size < ui.total) {
                 item {
                     FilledTonalButton(
                         actions::more,
-                        Modifier.fillMaxWidth().padding(top = Dimens.s),
+                        shapes = ButtonDefaults.shapes(),
+                        Modifier.padding(top = Dimens.s).pageButton(),
                         enabled = !ui.busy,
                     ) { Text("Show more (${rows.size} of ${ui.total})") }
                 }
@@ -149,17 +149,22 @@ private fun DetailView(ui: ItemsUi, item: ItemDetail, actions: ItemsActions) {
             if (item.path.isNotEmpty()) Muted(item.path.removePrefix("/storage/emulated/0/"))
             if (item.overview.isNotEmpty()) Text(item.overview, style = MaterialTheme.typography.bodyMedium)
         }
-        val wide = Modifier.fillMaxWidth().heightIn(min = Dimens.button)
+        val wide = Modifier.pageButton()
         if (item.children.isNotEmpty()) {
-            Button(actions::showChildren, wide) { Text("Show ${item.children}") }
+            Button(actions::showChildren, shapes = ButtonDefaults.shapes(), wide) { Text("Show ${item.children}") }
         }
         if (item.canIdentify) {
-            FilledTonalButton(actions::startIdentify, wide, enabled = !ui.busy) { Text("Identify (wrong match)") }
+            FilledTonalButton(actions::startIdentify, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
+                Text("Identify (wrong match)")
+            }
         }
-        FilledTonalButton(actions::refreshItem, wide, enabled = !ui.busy) { Text("Refresh details") }
+        FilledTonalButton(actions::refreshItem, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
+            Text("Refresh details")
+        }
         if (item.canDelete) {
             OutlinedButton(
                 actions::delete,
+                shapes = ButtonDefaults.shapes(),
                 wide,
                 enabled = !ui.busy,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -172,11 +177,11 @@ private fun DetailView(ui: ItemsUi, item: ItemDetail, actions: ItemsActions) {
 private fun IdentifyView(ui: ItemsUi, item: ItemDetail, identify: Identify, actions: ItemsActions) {
     LazyColumn(
         Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.s),
+        verticalArrangement = Arrangement.spacedBy(Dimens.hair),
         contentPadding = PaddingValues(bottom = Dimens.xl),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Column(Modifier.padding(bottom = Dimens.s), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
                 Muted(item.path.removePrefix("/storage/emulated/0/"))
                 Field("Name", identify.name, { ui.identify = identify.copy(name = it) }, actions::find)
                 Field("Year", identify.year, { ui.identify = identify.copy(year = it) }, actions::find, number = true)
@@ -197,7 +202,9 @@ private fun IdentifyView(ui: ItemsUi, item: ItemDetail, identify: Identify, acti
                         Switch(identify.replaceImages, { ui.identify = identify.copy(replaceImages = it) })
                     },
                 )
-                Button(actions::find, Modifier.fillMaxWidth(), enabled = !ui.busy) { Text("Search") }
+                Button(actions::find, shapes = ButtonDefaults.shapes(), Modifier.pageButton(), enabled = !ui.busy) {
+                    Text("Search")
+                }
             }
         }
         val matches = identify.matches ?: return@LazyColumn
@@ -206,26 +213,26 @@ private fun IdentifyView(ui: ItemsUi, item: ItemDetail, identify: Identify, acti
         }
         items(matches.size) { index ->
             val match = matches[index]
-            Surface(
+            SegmentedListItem(
                 onClick = { actions.apply(index) },
-                enabled = !ui.busy,
+                shapes = ListItemDefaults.segmentedShapes(index = index, count = matches.size),
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Column(Modifier.padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    Text(match.title, style = MaterialTheme.typography.titleMedium)
-                    Muted(match.detail)
-                    if (match.overview.isNotEmpty()) {
-                        Text(
-                            match.overview,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                enabled = !ui.busy,
+                colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                        Text(match.detail)
+                        if (match.overview.isNotEmpty()) {
+                            Text(
+                                match.overview,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-            }
+                },
+            ) { Text(match.title) }
         }
     }
 }

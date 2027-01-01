@@ -44,7 +44,7 @@ internal fun PosterSection(posters: List<Poster>, openable: Boolean, modifier: M
     if (posters.isEmpty()) return
     val context = LocalContext.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        Text("Recently added", style = MaterialTheme.typography.titleMediumEmphasized)
+        SectionTitle("Recently added")
         HorizontalUncontainedCarousel(
             state = rememberCarouselState { posters.size },
             itemWidth = Dimens.posterWidth,

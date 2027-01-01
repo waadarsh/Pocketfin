@@ -63,10 +63,10 @@ internal fun isRailWidth(pixels: Int, density: Float): Boolean = pixels / densit
 @Composable
 internal fun railWidth(): Dp = Dimens.rail * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
-/** Keeps a page clear of the status bar, a cutout, side system bars and the navigation rail. */
+/** Keeps a page clear of the status bar, a cutout, side system bars and, if it has them, the rail. */
 @Composable
-internal fun Modifier.pageInsets(): Modifier {
-    val rail = if (useRail()) railWidth() + Dimens.s else 0.dp
+internal fun Modifier.pageInsets(destinations: Boolean = true): Modifier {
+    val rail = if (destinations && useRail()) railWidth() + Dimens.s else 0.dp
     return windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         .statusBarsPadding()
         .padding(start = rail)
@@ -83,9 +83,10 @@ internal fun ScrollPage(
     wide: Boolean = true,
     panes: Boolean = true,
     scroll: ScrollState = rememberScrollState(),
+    destinations: Boolean = true,
     content: @Composable ColumnScope.(twoPanes: Boolean) -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().pageInsets()) {
+    BoxWithConstraints(modifier.fillMaxSize().pageInsets(destinations)) {
         val two = wide && maxWidth >= Dimens.twoPanesFrom
         Box(
             Modifier.fillMaxSize().then(if (two && panes) Modifier else Modifier.verticalScroll(scroll)),

@@ -1,5 +1,10 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.fishbowl.app.ui
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.Spacer
 import android.content.Context
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -18,20 +23,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,7 +52,7 @@ private fun ExtrasScreen(ui: ExtrasUi, actions: ExtrasActions, modifier: Modifie
             BackHandler(onBack = actions::closeLog)
             LogView(log, actions)
         } else {
-            ScrollPage(wide = false, panes = false) {
+            ScrollPage(wide = false, panes = false, destinations = false) {
                 PageTitle(ui.page.title) { actions.close() }
                 Status(ui, actions)
                 when (ui.page) {
@@ -67,7 +61,7 @@ private fun ExtrasScreen(ui: ExtrasUi, actions: ExtrasActions, modifier: Modifie
                     ExtrasPage.SCHEDULES -> ui.schedules?.let { Schedules(it, actions) }
                     ExtrasPage.LOGS -> ui.logs?.let { Logs(it, actions) }
                 }
-                BarClearance()
+                Spacer(Modifier.navigationBarsPadding())
             }
         }
     }
@@ -80,7 +74,7 @@ private fun ColumnScope.Status(ui: ExtrasUi, actions: ExtrasActions) {
     ui.problem?.let {
         SectionCard {
             Text(it, color = MaterialTheme.colorScheme.error)
-            Button(onClick = actions::retry) { Text("Try again") }
+            Button(onClick = actions::retry, shapes = ButtonDefaults.shapes()) { Text("Try again") }
         }
     }
     val loaded = when (ui.page) {
@@ -96,23 +90,13 @@ private fun ColumnScope.Status(ui: ExtrasUi, actions: ExtrasActions) {
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         }
     } else if (!loaded && ui.problem == null) {
-        LoadingIndicator(Modifier.size(Dimens.statusBadge))
+        Loading()
     }
 }
 
 @Composable
-private fun Title(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier.padding(start = Dimens.xs, top = Dimens.s),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
 private fun ColumnScope.Installed(plugins: List<PluginRow>, actions: ExtrasActions) {
-    Title("Installed")
+    SectionTitle("Installed")
     Group {
         if (plugins.isEmpty()) SettingRow("No plugins are installed", null)
         plugins.forEach { plugin ->
@@ -123,22 +107,11 @@ private fun ColumnScope.Installed(plugins: List<PluginRow>, actions: ExtrasActio
 
 @Composable
 private fun PluginMenu(plugin: PluginRow, actions: ExtrasActions, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More for ${plugin.name}") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(if (plugin.disabled) "Turn on" else "Turn off") }, onClick = {
-                open = false
-                actions.setPluginEnabled(plugin, plugin.disabled)
-            })
-            if (plugin.canUninstall) {
-                DropdownMenuItem(text = { Text("Uninstall") }, onClick = {
-                    open = false
-                    actions.uninstallPlugin(plugin)
-                })
-            }
-        }
-    }
+    val items = mutableListOf<Pair<String, () -> Unit>>(
+        (if (plugin.disabled) "Turn on" else "Turn off") to { actions.setPluginEnabled(plugin, plugin.disabled) },
+    )
+    if (plugin.canUninstall) items += "Uninstall" to { actions.uninstallPlugin(plugin) }
+    MoreMenu("More for ${plugin.name}", items, modifier)
 }
 
 @Composable
@@ -151,9 +124,11 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
             "with everything the server can reach; third-party ones are not checked by Jellyfin.",
     )
     ui.installed?.let { Installed(it, actions) }
-    FilledTonalButton(onClick = actions::showStarterPack, Modifier.fillMaxWidth()) { Text("Starter pack…") }
+    FilledTonalButton(onClick = actions::showStarterPack, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+        Text("Starter pack…")
+    }
     ui.repositories?.let { repositories ->
-        Title("Repositories")
+        SectionTitle("Repositories")
         Group {
             if (repositories.isEmpty()) SettingRow("No repositories", null)
             repositories.forEach { repository ->
@@ -161,7 +136,7 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
                     repository.name,
                     repository.url + if (repository.enabled) "" else "\nTurned off",
                     trailing = {
-                        IconButton(onClick = { actions.removeRepository(repository) }) {
+                        IconButton(onClick = { actions.removeRepository(repository) }, shapes = IconButtonDefaults.shapes()) {
                             Icon(
                                 painterResource(R.drawable.ic_close),
                                 "Remove ${repository.name}",
@@ -172,17 +147,13 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
                 )
             }
         }
-        FilledTonalButton(onClick = actions::addRepository, Modifier.fillMaxWidth()) { Text("Add repository") }
+        FilledTonalButton(onClick = actions::addRepository, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+            Text("Add repository")
+        }
     }
     val catalog = ui.catalog ?: return
-    Title("Catalog")
-    OutlinedTextField(
-        ui.search,
-        { ui.search = it },
-        Modifier.fillMaxWidth(),
-        label = { Text("Search") },
-        singleLine = true,
-    )
+    SectionTitle("Catalog")
+    SearchField("Search", ui.search, { ui.search = it })
     val wanted = ui.search.trim()
     val shown = catalog.filter { row ->
         wanted.isEmpty() || listOf(row.name, row.detail, row.category).any { it.contains(wanted, ignoreCase = true) }
@@ -191,7 +162,7 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
         Muted(if (catalog.isEmpty()) "The repositories offer nothing. The server needs the internet to read them." else "Nothing matches.")
     }
     shown.groupBy { it.category.ifEmpty { "Other" } }.toSortedMap().forEach { (category, rows) ->
-        Title(category)
+        SectionTitle(category)
         Group {
             rows.forEach { row -> SettingRow(row.name, row.detail, onClick = { actions.showPackage(row.id) }) }
         }
@@ -210,7 +181,7 @@ private fun ColumnScope.Network(network: NetworkRow, actions: ExtrasActions) {
     if (network.filtered > 0) {
         Muted("A list of outside addresses is also set on this server (${network.filtered}). It is left as it is.")
     }
-    Title("Published addresses")
+    SectionTitle("Published addresses")
     Muted("The address the server tells apps to use, for example behind your own domain. With none, it uses its own.")
     if (network.addresses.isNotEmpty()) {
         Group {
@@ -219,7 +190,7 @@ private fun ColumnScope.Network(network: NetworkRow, actions: ExtrasActions) {
                     address.who,
                     address.address,
                     trailing = {
-                        IconButton(onClick = { actions.removeAddress(address) }) {
+                        IconButton(onClick = { actions.removeAddress(address) }, shapes = IconButtonDefaults.shapes()) {
                             Icon(painterResource(R.drawable.ic_close), "Remove address", Modifier.size(Dimens.icon))
                         }
                     },
@@ -227,7 +198,9 @@ private fun ColumnScope.Network(network: NetworkRow, actions: ExtrasActions) {
             }
         }
     }
-    FilledTonalButton(onClick = actions::addAddress, Modifier.fillMaxWidth()) { Text("Add address") }
+    FilledTonalButton(onClick = actions::addAddress, shapes = ButtonDefaults.shapes(), Modifier.pageButton()) {
+        Text("Add address")
+    }
     Muted("Ports, HTTPS and the base URL are left alone: Pocketfin reaches the server through them.")
 }
 
@@ -252,7 +225,10 @@ private fun ColumnScope.Logs(files: List<LogFileRow>, actions: ExtrasActions) {
 @Composable
 private fun LogView(log: LogText, actions: ExtrasActions, modifier: Modifier = Modifier) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = log.lines.size)
-    Column(modifier.fillMaxSize().pageInsets().padding(horizontal = Dimens.l)) {
+    Column(
+        modifier.fillMaxSize().pageInsets(destinations = false)
+            .padding(start = Dimens.l, top = Dimens.l, end = Dimens.l),
+    ) {
         PageTitle(log.name) { actions.closeLog() }
         if (log.cut) Muted("Only the end of this file is shown.")
         LazyColumn(

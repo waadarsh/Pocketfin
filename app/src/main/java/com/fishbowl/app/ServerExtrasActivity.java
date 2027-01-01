@@ -244,7 +244,7 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
             if (offered.thirdParty()) {
                 d.text("Third party: not made or checked by Jellyfin.", Tone.WARNING);
             }
-            d.button("Close");
+            d.button("Cancel");
             d.button("Install", ButtonKind.PRIMARY, () -> askToInstall(offered));
             d.show();
             return;
@@ -298,7 +298,7 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
             final int index = i;
             d.toggle(PluginStarter.PACK[i].name, PluginStarter.PACK[i].detail, false, on -> ticked[index] = on);
         }
-        d.button("Close");
+        d.button("Cancel");
         d.button("Install", ButtonKind.PRIMARY, () -> {
             boolean[] chosen = ticked.clone();
             boolean any = false;

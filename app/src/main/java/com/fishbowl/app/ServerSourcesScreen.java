@@ -4,14 +4,11 @@ import android.widget.Toast;
 
 import androidx.activity.ComponentDialog;
 
-import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.SourceGroup;
 import com.fishbowl.app.ui.SourceRow;
 import com.fishbowl.app.ui.SourcesActions;
 import com.fishbowl.app.ui.SourcesUi;
 import com.fishbowl.app.ui.SourcesViews;
-import com.fishbowl.app.ui.FieldBlock;
-import com.fishbowl.app.ui.Tone;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -20,8 +17,6 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.function.Consumer;
 
 /** One library's metadata language and country, and where its details and pictures come from. */
 final class ServerSourcesScreen implements SourcesActions {
@@ -39,6 +34,9 @@ final class ServerSourcesScreen implements SourcesActions {
     /** What was picked; null while untouched. */
     private String language;
     private String country;
+    /** What the library had when it was read. */
+    private String savedLanguage = "";
+    private String savedCountry = "";
 
     ServerSourcesScreen(ServerAdminActivity activity, ServerAsk server) {
         this.activity = activity;
@@ -67,9 +65,10 @@ final class ServerSourcesScreen implements SourcesActions {
                 countries = withDefault(foundCountries);
                 before = lists;
                 after = new ArrayList<>(lists);
-                shown.setLanguage(ServerSettings.nameOf(languages,
-                        library.options.optString("PreferredMetadataLanguage")));
-                shown.setCountry(ServerSettings.nameOf(countries, library.options.optString("MetadataCountryCode")));
+                savedLanguage = library.options.optString("PreferredMetadataLanguage");
+                savedCountry = library.options.optString("MetadataCountryCode");
+                shown.setLanguage(ServerSettings.nameOf(languages, savedLanguage));
+                shown.setCountry(ServerSettings.nameOf(countries, savedCountry));
                 showGroups();
                 shown.setLoading(false);
             });
@@ -114,7 +113,8 @@ final class ServerSourcesScreen implements SourcesActions {
 
     @Override
     public void language() {
-        pick("Details language", languages, choice -> {
+        String current = language != null ? language : savedLanguage;
+        ServerSettingsScreen.pick(activity, "Details language", languages, current, choice -> {
             language = choice.code;
             ui.setLanguage(choice.name);
         });
@@ -122,31 +122,11 @@ final class ServerSourcesScreen implements SourcesActions {
 
     @Override
     public void country() {
-        pick("Details country", countries, choice -> {
+        String current = country != null ? country : savedCountry;
+        ServerSettingsScreen.pick(activity, "Details country", countries, current, choice -> {
             country = choice.code;
             ui.setCountry(choice.name);
         });
-    }
-
-    private void pick(String title, List<ServerSettings.Choice> choices, Consumer<ServerSettings.Choice> picked) {
-        PocketfinDialog d = new PocketfinDialog(activity).title(title);
-        FieldBlock filter = d.field("Search");
-        int mark = d.mark();
-        Runnable fill = () -> {
-            d.cutTo(mark);
-            String wanted = filter.getValue().trim().toLowerCase(Locale.ROOT);
-            for (ServerSettings.Choice choice : choices) {
-                if (!choice.name.toLowerCase(Locale.ROOT).contains(wanted)) continue;
-                d.row(choice.name, "", "", Tone.NORMAL, () -> {
-                    d.dismiss();
-                    picked.accept(choice);
-                });
-            }
-        };
-        filter.setOnChange(fill);
-        fill.run();
-        d.button("Cancel");
-        d.show();
     }
 
     @Override
