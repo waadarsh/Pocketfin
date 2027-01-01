@@ -661,7 +661,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         d.button("Cancel");
         d.button("Create", ButtonKind.PRIMARY, () -> {
             String chosen = user.getValue().trim();
-            if (chosen.isEmpty() || password.getValue().isEmpty()) {
+            if (chosen.isEmpty() || password.getValue().trim().isEmpty()) {
                 askToSetUp(chosen, "Enter a name and a password.");
             } else if (!password.getValue().equals(again.getValue())) {
                 askToSetUp(chosen, "The passwords differ.");
