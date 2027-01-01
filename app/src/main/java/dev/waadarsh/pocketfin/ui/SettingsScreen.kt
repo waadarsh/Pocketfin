@@ -476,6 +476,9 @@ private fun Library(ui: SettingsUi, actions: SettingsActions) {
             OutlinedButton(onClick = actions::restoreBackup, modifier = half) { Text("Restore…") }
         }
     }
+    Group {
+        NavRow(null, "Scheduled backup", ui.backupSchedule, actions::scheduleBackup)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

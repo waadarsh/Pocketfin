@@ -2008,6 +2008,7 @@ public final class PocketfinActivity extends AppCompatActivity
         settingsUi.setAppVersion(BuildConfig.VERSION_NAME);
         settingsUi.setPackageName(getPackageName());
         settingsUi.setBackupFolder(BackupRestoreManager.folderName(this));
+        settingsUi.setBackupSchedule(ScheduledBackup.summary(this));
 
         showServerVersions();
 
@@ -2839,6 +2840,50 @@ public final class PocketfinActivity extends AppCompatActivity
         password.setSecret(true);
         d.button("Cancel");
         d.button("Restore", ButtonKind.PRIMARY, () -> then.accept(password.getValue()));
+        d.show();
+    }
+
+    @Override
+    public void scheduleBackup() {
+        int days = ScheduledBackup.days(this);
+        int keep = ScheduledBackup.keep(this);
+        showSchedule(days, keep, ScheduledBackup.encrypted(this), null);
+    }
+
+    private void showSchedule(int days, int keep, boolean encrypt, String problem) {
+        final int[] every = {0, 1, 7};
+        final int[] kept = {3, 7, 14};
+        final int[] chosen = {days, keep};
+        final boolean[] secret = {encrypt};
+        PocketfinDialog d = new PocketfinDialog(this).title("Scheduled backup")
+                .subtitle("Saved in the backup folder, also when the app is closed.");
+        if (problem != null) d.text(problem, Tone.BAD);
+        d.heading("How often");
+        d.choice(new String[]{"Off", "Daily", "Weekly"}, days == 7 ? 2 : days, i -> chosen[0] = every[i]);
+        d.heading("How many to keep");
+        d.choice(new String[]{"3", "7", "14"}, keep == 3 ? 0 : keep == 14 ? 2 : 1, i -> chosen[1] = kept[i]);
+        d.toggle("Encrypt with a password", "A backup holds your accounts. The password is kept on this phone.",
+                encrypt, on -> secret[0] = on);
+        FieldBlock password = d.field(ScheduledBackup.hasPassword(this)
+                ? "New password (leave empty to keep it)" : "Password, if encrypting");
+        password.setSecret(true);
+        FieldBlock again = d.field("Password again");
+        again.setSecret(true);
+        d.button("Cancel");
+        d.button("Save", ButtonKind.PRIMARY, () -> {
+            String typed = password.getValue();
+            String wrong = null;
+            if (chosen[0] != 0 && secret[0]) {
+                if (!typed.equals(again.getValue())) wrong = "The passwords differ.";
+                else if (typed.isEmpty() && !ScheduledBackup.hasPassword(this)) wrong = "Enter a password.";
+            }
+            if (wrong == null && !ScheduledBackup.set(this, chosen[0], chosen[1], secret[0],
+                    typed.isEmpty() ? null : typed)) {
+                wrong = "This phone could not store the password.";
+            }
+            if (wrong != null) showSchedule(chosen[0], chosen[1], secret[0], wrong);
+            settingsUi.setBackupSchedule(ScheduledBackup.summary(this));
+        });
         d.show();
     }
 

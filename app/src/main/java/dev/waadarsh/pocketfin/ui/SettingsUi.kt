@@ -84,6 +84,7 @@ class SettingsUi {
 
     var backupStatus by mutableStateOf("")
     var backupFolder by mutableStateOf("")
+    var backupSchedule by mutableStateOf("Off")
 
     var detectDownloads by mutableStateOf(false)
     var keepScreenOn by mutableStateOf(false)
@@ -141,6 +142,7 @@ interface SettingsActions {
 
     fun replaceFolder(path: String)
     fun exportBackup()
+    fun scheduleBackup()
     fun restoreBackup()
     fun resetJellyfin()
 
