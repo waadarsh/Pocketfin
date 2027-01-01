@@ -1117,13 +1117,30 @@ public final class BackupRestoreManager {
         }
     }
 
+    /** More than any backup of settings and databases comes to. */
+    private static final long MAX_UNPACKED_BYTES = 8L << 30;
+    private static final long KEPT_FREE_BYTES = 100L << 20;
+    private static final int MAX_ENTRIES = 200_000;
+
     public static void unzip(InputStream is, File targetDir) throws Exception {
+        targetDir.mkdirs(); // a folder that is not there reports no free space
+        long free = targetDir.getUsableSpace() - KEPT_FREE_BYTES;
+        unzip(is, targetDir, Math.min(MAX_UNPACKED_BYTES, Math.max(0, free)), MAX_ENTRIES);
+    }
+
+    /** What a zip says about its own sizes cannot be trusted, so the bytes written are counted. */
+    static void unzip(InputStream is, File targetDir, long maxBytes, int maxEntries) throws Exception {
+        long written = 0;
+        int entries = 0;
         byte[] buffer = new byte[8192];
         String targetCanonical = targetDir.getCanonicalPath();
 
         try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(is))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
+                if (++entries > maxEntries) {
+                    throw new java.io.IOException("This backup holds too many files to be one of Pocketfin's.");
+                }
                 String name = entry.getName();
                 if (name == null || name.startsWith("/") || name.startsWith("\\") || name.contains("..")) {
                     throw new SecurityException("Malicious zip entry path detected: " + name);
@@ -1145,6 +1162,11 @@ public final class BackupRestoreManager {
                     try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(file))) {
                         int count;
                         while ((count = zis.read(buffer)) != -1) {
+                            written += count;
+                            if (written > maxBytes) {
+                                throw new java.io.IOException(
+                                        "This backup unpacks to more than there is room for.");
+                            }
                             bos.write(buffer, 0, count);
                         }
                     }

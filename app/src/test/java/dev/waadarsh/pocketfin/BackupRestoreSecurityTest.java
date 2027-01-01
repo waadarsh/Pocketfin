@@ -512,4 +512,23 @@ public class BackupRestoreSecurityTest {
             fos.write(content.getBytes(StandardCharsets.UTF_8));
         }
     }
+
+    @Test
+    public void refusesABackupThatUnpacksToTooMuch() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (int i = 0; i < 3; i++) {
+                zip.putNextEntry(new ZipEntry("file" + i));
+                zip.write(new byte[1000]);
+                zip.closeEntry();
+            }
+        }
+        byte[] archive = bytes.toByteArray();
+
+        BackupRestoreManager.unzip(new ByteArrayInputStream(archive), stagingDir, 3000, 3);
+        Assert.assertThrows(IOException.class, () -> BackupRestoreManager.unzip(
+                new ByteArrayInputStream(archive), stagingDir, 2999, 3));
+        Assert.assertThrows(IOException.class, () -> BackupRestoreManager.unzip(
+                new ByteArrayInputStream(archive), stagingDir, 3000, 2));
+    }
 }
