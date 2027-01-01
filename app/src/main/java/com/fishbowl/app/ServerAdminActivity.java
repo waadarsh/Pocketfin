@@ -168,6 +168,12 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (posters != null && level >= TRIM_MEMORY_UI_HIDDEN) posters.trim();
+    }
+
+    @Override
     protected void onDestroy() {
         posters.close();
         itemsScreen.dismiss();

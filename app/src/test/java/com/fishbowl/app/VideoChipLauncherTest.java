@@ -200,6 +200,90 @@ public class VideoChipLauncherTest {
         return process.exitValue();
     }
 
+    /** A launcher on a phone with little memory; FFmpeg waits while the "hold" file is there. */
+    private File lowMemoryRoot(boolean chip, boolean noOpenCl) throws IOException {
+        File root = folder.newFolder();
+        File bin = new File(root, "bin");
+        assertTrue(bin.mkdirs());
+        Files.copy(new File("src/main/programs/libffmpegsh.so").toPath(), new File(bin, "ffmpeg").toPath());
+        write(new File(bin, "ffprobe"), "#!/bin/sh\nprintf 'index=0\\ncodec_name=hevc\\nwidth=3840\\nheight=2160\\nr_frame_rate=24/1\\n'\n");
+        write(new File(bin, "ffmpeg.bin"), "#!/bin/sh\ni=0\nwhile [ -e \"${0%/*}/hold\" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
+                + (noOpenCl ? "case \"$*\" in *opencl*) exit 1 ;; esac\n" : "") + "exit 0\n");
+        write(new File(root, "low-memory"), "");
+        if (chip) write(new File(root, "use-video-chip"), "");
+        return root;
+    }
+
+    private Process launch(File root, String... arguments) throws IOException {
+        List<String> command = new java.util.ArrayList<>();
+        command.add("sh");
+        command.add(new File(root, "bin").getPath().replace('\\', '/') + "/ffmpeg");
+        command.addAll(java.util.Arrays.asList(arguments));
+        try {
+            return new ProcessBuilder(command).redirectErrorStream(true)
+                    .redirectOutput(new File(root, "log")).start();
+        } catch (IOException noShell) {
+            Assume.assumeNoException(noShell);
+            throw noShell;
+        }
+    }
+
+    private int exit(File root, String... arguments) throws Exception {
+        Process process = launch(root, arguments);
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+        return process.exitValue();
+    }
+
+    private static String refusal(File root) {
+        String reason = ConversionRefusals.take(new File(root, "refused"));
+        return reason == null ? "" : reason;
+    }
+
+    private static final String[] CONVERT = {"-i", "in.mkv", "-codec:v:0", "libx264", "out.ts"};
+
+    @Test
+    public void convertsOneVideoAtATimeOnLittleMemory() throws Exception {
+        File root = lowMemoryRoot(false, false);
+        File hold = new File(root, "bin/hold");
+        write(hold, "");
+        Process first = launch(root, CONVERT);
+        File lock = new File(root, "converting");
+        for (int i = 0; i < 200 && lock.length() == 0; i++) Thread.sleep(50);
+
+        assertEquals(1, exit(root, CONVERT));
+        assertEquals("busy", refusal(root));
+
+        Files.delete(hold.toPath());
+        assertTrue(first.waitFor(30, TimeUnit.SECONDS));
+        // The first has gone, so its note no longer counts
+        assertEquals(0, exit(root, CONVERT));
+        assertEquals("", refusal(root));
+    }
+
+    @Test
+    public void copyingTheVideoIsNotAConversion() throws Exception {
+        File root = lowMemoryRoot(false, false);
+        write(new File(root, "converting"), "1\n");
+        assertEquals(0, exit(root, "-i", "in.mkv", "-codec:v:0", "copy", "-vf", HDR, "out.ts"));
+        assertEquals("", refusal(root));
+    }
+
+    @Test
+    public void refusesToneMappingOnTheProcessorOnLittleMemory() throws Exception {
+        String[] hdr = {"-i", "in.mkv", "-codec:v:0", "libx264", "-vf", HDR, "out.ts"};
+        File chipOff = lowMemoryRoot(false, false);
+        assertEquals(1, exit(chipOff, hdr));
+        assertEquals("tonemap", refusal(chipOff));
+
+        File noOpenCl = lowMemoryRoot(true, true);
+        assertEquals(1, exit(noOpenCl, hdr));
+        assertEquals("tonemap", refusal(noOpenCl));
+
+        File graphicsChip = lowMemoryRoot(true, false);
+        assertEquals(0, exit(graphicsChip, hdr));
+        assertEquals("", refusal(graphicsChip));
+    }
+
     @Test
     public void decodesOnTheChipWhereItCan() throws Exception {
         for (String format : new String[]{"h264", "hevc", "vp9", "av1"}) {

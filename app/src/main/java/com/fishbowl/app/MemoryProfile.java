@@ -31,8 +31,8 @@ public final class MemoryProfile {
     private static final String PREFS = "fishbowl_settings";
     private static final String KEY = "memory_profile";
 
-    /** Phones sold as 4 GB report a little less than 4096 MB. */
-    private static final long SMALL_PHONE_MB = 3584;
+    /** Phones sold as 4 GB report a little less than 4096 MB, some much less than others. */
+    private static final long SMALL_PHONE_MB = 4096;
     private static final long VERY_SMALL_PHONE_MB = 2048;
 
     public enum Mode {
@@ -52,6 +52,11 @@ public final class MemoryProfile {
         }
     }
 
+    /** While this file is there, the FFmpeg launcher holds back heavy conversions. */
+    static final String LOW_MEMORY_FILE = "opt/jellyfin/low-memory";
+    /** The launcher's note of the conversion now running on a limited phone. */
+    static final String LOCK_FILE = "opt/jellyfin/converting";
+
     private MemoryProfile() {}
 
     /** The limits that apply: ULTRA_LOW, LOW or BALANCED (no limits). */
@@ -60,6 +65,20 @@ public final class MemoryProfile {
         // An unreadable size gets no limits, the same as before this setting existed
         if (totalMb <= 0 || totalMb > SMALL_PHONE_MB) return Mode.BALANCED;
         return totalMb <= VERY_SMALL_PHONE_MB ? Mode.ULTRA_LOW : Mode.LOW;
+    }
+
+    /** Writes or removes the launcher's flag. Does nothing before the bundle is unpacked. */
+    static void noteLimits(File prefixDir, Mode effective) throws IOException {
+        File flag = new File(prefixDir, LOW_MEMORY_FILE);
+        if (!flag.getParentFile().isDirectory()) return;
+        // The server is only just starting, so no conversion of its own is running
+        File lock = new File(prefixDir, LOCK_FILE);
+        if (lock.exists() && !lock.delete()) Log.w(TAG, "Could not remove " + lock);
+        if (effective == Mode.ULTRA_LOW || effective == Mode.LOW) {
+            if (!flag.exists() && !flag.createNewFile()) Log.w(TAG, "Could not create " + flag);
+        } else if (flag.exists() && !flag.delete()) {
+            Log.w(TAG, "Could not remove " + flag);
+        }
     }
 
     static long heapLimitMb(Mode effective, long totalMb) {
@@ -211,7 +230,12 @@ public final class MemoryProfile {
         Mode effective = effective(configured(context), totalMb);
         if (effective == Mode.BALANCED) return "No limits";
         String name = effective == Mode.ULTRA_LOW ? "Ultra-low" : "Low";
-        return name + ": Jellyfin limited to " + heapLimitMb(effective, totalMb) + " MB";
+        return name + ": Jellyfin limited to " + heapLimitMb(effective, totalMb) + " MB, one conversion at a time";
+    }
+
+    /** Whether the limits of a small phone apply to this one. */
+    static boolean isLimited(Context context) {
+        return effective(configured(context), totalMemoryMb(context)) != Mode.BALANCED;
     }
 
     /** Called as the server starts. */
@@ -220,6 +244,12 @@ public final class MemoryProfile {
         long totalMb = totalMemoryMb(context);
         Mode effective = effective(configured(context), totalMb);
         addEnvironment(env, effective, totalMb);
+        try {
+            noteLimits(AppPaths.PREFIX_DIR, effective);
+        } catch (IOException e) {
+            Log.w(TAG, "Could not set the conversion limits: " + e.getMessage());
+        }
+        ConversionRefusals.watch(context);
         File xml = JellyfinEncodingConfig.getEncodingXmlFile();
         try {
             updateEncodingXml(xml, new File(xml.getPath() + ".memory"), effective);

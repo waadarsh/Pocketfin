@@ -330,6 +330,15 @@ tests.
 
 **Risks:** the user still signs in inside Tailscale. Only one VPN can run on Android at a time.
 
+## 2.0.0: small phones and skipped releases
+
+- **Memory limits.** Auto now limits phones reporting 4096 MB or less. Limited profiles convert one video
+  at a time and refuse HDR tone mapping on the processor (HDR10 on the chips still runs), with a
+  notification saying why. Hidden screens give up posters and, when Android is short of memory and
+  nothing plays, the web view. No saving has been measured and no 3 or 4 GB phone has been tried. From
+  Android 14 a running server is told little beyond "hidden", so the web view is rarely given up.
+- **Release notes.** The update screen shows the notes of every release newer than the installed one.
+
 ## Held: NPU subtitles
 
 **Now:** on hold, nothing in the app. Separate tests on the S23 show an app can use the NPU for a language

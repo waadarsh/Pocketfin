@@ -2,6 +2,7 @@ package com.fishbowl.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -36,12 +37,50 @@ public class MemoryProfileTest {
     }
 
     @Test
-    public void autoLimitsOnlyPhonesUnder4Gb() {
+    public void autoLimitsPhonesUpTo4Gb() {
         assertEquals(MemoryProfile.Mode.ULTRA_LOW, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 1900));
         assertEquals(MemoryProfile.Mode.LOW, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 2900));
-        assertEquals(MemoryProfile.Mode.BALANCED, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 3700));
+        assertEquals(MemoryProfile.Mode.LOW, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 3700));
+        assertEquals(MemoryProfile.Mode.LOW, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 4096));
+        assertEquals(MemoryProfile.Mode.BALANCED, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 4097));
+        assertEquals(MemoryProfile.Mode.BALANCED, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 5500));
         assertEquals(MemoryProfile.Mode.BALANCED, MemoryProfile.effective(MemoryProfile.Mode.AUTO, 0));
         assertEquals(MemoryProfile.Mode.LOW, MemoryProfile.effective(MemoryProfile.Mode.LOW, 8000));
+    }
+
+    @Test
+    public void flagsLimitedPhonesForTheLauncher() throws Exception {
+        File prefix = folder.newFolder();
+        File flag = new File(prefix, MemoryProfile.LOW_MEMORY_FILE);
+        MemoryProfile.noteLimits(prefix, MemoryProfile.Mode.LOW); // nothing unpacked yet
+        assertFalse(flag.exists());
+        assertTrue(flag.getParentFile().mkdirs());
+        File lock = new File(prefix, MemoryProfile.LOCK_FILE);
+        write(lock, "123\n");
+        MemoryProfile.noteLimits(prefix, MemoryProfile.Mode.LOW);
+        assertTrue(flag.exists());
+        assertFalse(lock.exists());
+        MemoryProfile.noteLimits(prefix, MemoryProfile.Mode.BALANCED);
+        assertFalse(flag.exists());
+    }
+
+    @Test
+    public void takesARefusalOnce() throws Exception {
+        File note = folder.newFile("refused");
+        write(note, "tonemap\n");
+        assertEquals("tonemap", ConversionRefusals.take(note));
+        assertNull(ConversionRefusals.take(note));
+        assertTrue(ConversionRefusals.message("tonemap").contains("HDR"));
+        assertTrue(ConversionRefusals.message("busy").contains("one video"));
+    }
+
+    @Test
+    public void keepsTheWebViewWhileItMayBeNeeded() {
+        assertTrue(JellyfinWebActivity.releasesWebView(40, false, false));
+        assertTrue(JellyfinWebActivity.releasesWebView(15, false, false));
+        assertFalse(JellyfinWebActivity.releasesWebView(20, false, false)); // only hidden
+        assertFalse(JellyfinWebActivity.releasesWebView(15, true, false));
+        assertFalse(JellyfinWebActivity.releasesWebView(80, false, true));
     }
 
     @Test
