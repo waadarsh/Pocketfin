@@ -209,7 +209,8 @@ so HDR there converts only with tone mapping off.
 
 2.1.0 (not released): HLG converted on the video chip (3.2x against 1.8x for a 4K clip on the S23, the converter
 alone); a new runtime is on trial until the server has started on it; scheduled backups; a limit on what a backup
-may unpack.
+may unpack. Also: the plugin catalog waits as long as the server does; no plain key file when a phone's keystore
+is missing; the reset PIN is never written to a file. Rollback and scheduled backups tried on the S23.
 
 ### Charts
 
