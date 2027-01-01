@@ -644,6 +644,7 @@ public final class PocketfinActivity extends AppCompatActivity
                 int left = activeTab;
                 viewMotion.commit(() -> showTab(tabView(left), left));
                 animatedTab = 0; // the gesture does the moving
+                viewMotion.glide(homeUi.getPill(), 0f);
                 handleBack();
             }
         }
@@ -678,20 +679,56 @@ public final class PocketfinActivity extends AppCompatActivity
 
     private int animatedTab = 0;
 
+    /** The tabs in the pill, in its order. */
+    private static final int[] PILL_TABS = {0, 2, 3};
+
+    private float placeOf(int tab) {
+        for (int i = 0; i < PILL_TABS.length; i++) {
+            if (PILL_TABS[i] == tab) return i;
+        }
+        return homeUi.getPill().getPosition();
+    }
+
+    private java.util.List<View> pillPages() {
+        return java.util.Arrays.asList(cachedHomeView, cachedActivityView, cachedSettingsView);
+    }
+
+    @Override
+    public void dragTabs(float at) {
+        // A page with no tab of its own is left by tapping
+        if (activeTab != 4) viewMotion.drag(pillPages(), at, homeUi.getPill());
+    }
+
+    @Override
+    public void dropTabs(float at, float speed, int place) {
+        if (activeTab == 4) {
+            selectTab(PILL_TABS[place]);
+            return;
+        }
+        activeTab = PILL_TABS[place];
+        animatedTab = activeTab; // the pill has done the moving
+        viewMotion.drop(pillPages(), at, speed, place, homeUi.getPill());
+        renderActiveTab();
+    }
+
     /** Slides to the tab just chosen, the way the pill goes. */
     private void animateTabIn() {
         if (animatedTab == activeTab) return;
         View from = tabView(animatedTab);
         View to = tabView(activeTab);
         int way = activeTab > animatedTab ? 1 : -1;
+        int animatedTabBefore = animatedTab;
         animatedTab = activeTab;
-        if (from != null && to != null) viewMotion.slide(from, to, way);
+        if (from != null && to != null) {
+            viewMotion.slide(from, to, way, homeUi.getPill(), placeOf(animatedTabBefore), placeOf(activeTab));
+        }
     }
 
     /** Shows the tab's view if it is the chosen one; one still on its way out is left to finish. */
     private void showTab(View view, int tab) {
         if (view == null || (activeTab != tab && viewMotion.moving(view))) return;
-        view.setVisibility(activeTab == tab ? View.VISIBLE : View.GONE);
+        // Hidden rather than gone: laid out ahead, so that a slide does not start with a stutter
+        view.setVisibility(activeTab == tab ? View.VISIBLE : View.INVISIBLE);
     }
 
     private boolean setupShowing;
@@ -781,17 +818,17 @@ public final class PocketfinActivity extends AppCompatActivity
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         cachedActivityView = buildActivityTab();
-        cachedActivityView.setVisibility(View.GONE);
+        cachedActivityView.setVisibility(View.INVISIBLE);
         contentContainer.addView(cachedActivityView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         cachedSettingsView = buildSettingsTab();
-        cachedSettingsView.setVisibility(View.GONE);
+        cachedSettingsView.setVisibility(View.INVISIBLE);
         contentContainer.addView(cachedSettingsView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         cachedLogsView = buildLogsTab();
-        cachedLogsView.setVisibility(View.GONE);
+        cachedLogsView.setVisibility(View.INVISIBLE);
         contentContainer.addView(cachedLogsView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 class ViewMotion {
     private val scope = CoroutineScope(AndroidUiDispatcher.Main)
-    private val spring: FiniteAnimationSpec<Float> = MotionScheme.expressive().defaultSpatialSpec()
+    private val spring: FiniteAnimationSpec<Float> = pillSpring(0.5f)
     private var job: Job? = null
     private var front: View? = null
     private var behind: View? = null
@@ -46,7 +46,7 @@ class ViewMotion {
      * Slides [to] in from the end when [way] is 1, from the start when -1, pushing [from] out. The
      * end is the right, or the bottom when the pill is at the side.
      */
-    fun slide(from: View, to: View, way: Int) {
+    fun slide(from: View, to: View, way: Int, pill: PillMotion, fromPlace: Float, toPlace: Float) {
         // A slide cut short carries on from where the screen now is
         val upright = atSide(from)
         val start = if (ending != null && upright == vertical && (from === front || from === behind)) offset(from) else 0f
@@ -54,6 +54,7 @@ class ViewMotion {
         vertical = upright
         val length = length(from)
         if (length == 0f || !ValueAnimator.areAnimatorsEnabled()) {
+            pill.rest(toPlace)
             reset(from)
             reset(to)
             return
@@ -64,14 +65,80 @@ class ViewMotion {
         reset(from)
         from.visibility = View.VISIBLE
         to.visibility = View.VISIBLE
+        // A pill already on its way carries on from where it is
+        val origin = if (pill.position == toPlace) fromPlace else pill.position
         fun place(at: Float) {
             move(to, at)
             move(from, at - way * length)
+            pill.set(origin, toPlace, 1f - at / (way * length), paging = !vertical)
         }
         place(start + way * length)
         run(spring, start + way * length, 0f, ::place) {
-            from.visibility = View.GONE
+            from.visibility = View.INVISIBLE
             reset(from)
+            pill.rest(toPlace)
+        }
+    }
+
+    /**
+     * Lays the pages out for a pill held [at] a place along it: the two it is between are in view,
+     * each as far aside as the pill is from it.
+     */
+    fun drag(pages: List<View>, at: Float, pill: PillMotion) {
+        stop()
+        vertical = atSide(pages[0])
+        hold(pages, at.toInt().coerceIn(0, pages.size - 2), at, pill)
+    }
+
+    /** The pill was let go [at], going [speed] places a second: the pages settle on [place]. */
+    fun drop(pages: List<View>, at: Float, speed: Float, place: Int, pill: PillMotion) {
+        stop()
+        vertical = atSide(pages[0])
+        val first = at.toInt().coerceIn(0, pages.size - 2)
+        front = pages[place]
+        behind = pages[if (place == first) first + 1 else first]
+        val end = {
+            pages.forEachIndexed { i, page ->
+                if (i != place) page.visibility = View.INVISIBLE
+                reset(page)
+            }
+            pill.rest(place.toFloat())
+        }
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            end()
+            return
+        }
+        ending = end
+        hold(pages, first, at, pill)
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            animate(at, place.toFloat(), speed, pillSpring(0.001f)) { value, _ -> hold(pages, first, value, pill) }
+            job = null
+            finish()
+        }
+    }
+
+    private fun hold(pages: List<View>, first: Int, at: Float, pill: PillMotion) {
+        val part = at - first
+        pages.forEachIndexed { i, page ->
+            if (i == first || i == first + 1) {
+                reset(page)
+                page.visibility = View.VISIBLE
+                move(page, (i - at) * length(page))
+            } else {
+                page.visibility = View.INVISIBLE
+            }
+        }
+        pill.set(first.toFloat(), first + 1f, part, paging = !vertical)
+    }
+
+    /** Takes the pill alone to a place, for when the pages have got there by other means. */
+    fun glide(pill: PillMotion, place: Float) {
+        val from = pill.position
+        scope.launch {
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                animate(0f, 1f, animationSpec = pillSpring(0.001f)) { part, _ -> pill.set(from, place, part) }
+            }
+            pill.rest(place)
         }
     }
 
@@ -102,7 +169,7 @@ class ViewMotion {
         if (edge == 0) return
         val under = behind
         run(tween(BACK_SETTLE), heldAt(), 0f, ::place) {
-            under?.visibility = View.GONE
+            under?.visibility = View.INVISIBLE
             release()
         }
     }

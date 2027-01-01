@@ -64,7 +64,7 @@ internal fun <T> PageSwitch(
     upright: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
-    val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val move = if (tabs) pillSpring(IntOffset(1, 1)) else MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val state = remember { SeekableTransitionState(target) }
     val transition = rememberTransition(state, label = "page")

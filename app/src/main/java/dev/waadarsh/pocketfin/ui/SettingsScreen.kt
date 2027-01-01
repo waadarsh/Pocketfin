@@ -101,7 +101,7 @@ private fun SettingsScreen(home: HomeUi, ui: SettingsUi, actions: SettingsAction
             // The list of pages sets its two halves side by side; a page itself is one list
             ScrollPage(wide = page == null) { twoPanes ->
                 if (page == null) {
-                    Root(ui, actions, ::open, twoPanes)
+                    Root(ui, home.pill, actions, ::open, twoPanes)
                 } else {
                     PageTitle(page.title) { ui.page = null }
                     when (page) {
@@ -136,11 +136,14 @@ private val SettingsPage.sections: List<SettingsSection>
 @Composable
 private fun ColumnScope.Root(
     ui: SettingsUi,
+    pill: PillMotion,
     actions: SettingsActions,
     open: (SettingsPage) -> Unit,
     twoPanes: Boolean,
 ) {
-    Text("Settings", Modifier.padding(vertical = Dimens.s), style = MaterialTheme.typography.headlineMediumEmphasized)
+    PageHeading(pill, 2) {
+        Text("Settings", Modifier.padding(vertical = Dimens.s), style = MaterialTheme.typography.headlineMediumEmphasized)
+    }
     val missing = ui.permissions?.let { state ->
         listOfNotNull(
             "file access".takeIf { !state.storage },

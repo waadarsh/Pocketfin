@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.geometry.Size
@@ -16,14 +15,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -37,6 +30,20 @@ import io.github.waadarsh.expressivecharts.Status
 import io.github.waadarsh.expressivecharts.StatusDot
 import kotlin.math.roundToInt
 import android.content.Context
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlin.math.abs
+import kotlin.math.ceil
 import dev.waadarsh.pocketfin.RuntimeVersions
 import android.view.View
 import androidx.compose.foundation.BorderStroke
@@ -114,7 +121,14 @@ object HomeViews {
 
     @JvmStatic
     fun navigationBar(context: Context, ui: HomeUi, actions: HomeActions): View = ComposeView(context).apply {
-        setContent { PocketfinTheme(ui.dark) { FloatingBar(ui, actions) } }
+        setContent {
+            PocketfinTheme(ui.dark) {
+                Box {
+                    MovingHeadings(ui.pill)
+                    FloatingBar(ui, actions)
+                }
+            }
+        }
     }
 }
 
@@ -131,7 +145,10 @@ private fun FloatingBar(ui: HomeUi, actions: HomeActions, modifier: Modifier = M
         Triple(2, R.drawable.ic_activity, "Activity"),
         Triple(3, R.drawable.ic_settings, "Settings"),
     )
-    DestinationBar(items, ui.tab, actions::selectTab, modifier) { OpenButton(ui, actions) }
+    val drag = remember(actions) {
+        PillDrag(ui.pill, move = actions::dragTabs, drop = { at, speed, to -> actions.dropTabs(at, speed, to) })
+    }
+    DestinationBar(items, ui.tab, actions::selectTab, modifier, drag) { OpenButton(ui, actions) }
 }
 
 /**
@@ -144,6 +161,7 @@ internal fun DestinationBar(
     tab: Int,
     select: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    drag: PillDrag? = null,
     beside: (@Composable () -> Unit)? = null,
 ) {
     if (useRail()) {
@@ -160,7 +178,7 @@ internal fun DestinationBar(
                 verticalArrangement = Arrangement.spacedBy(Dimens.s),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PillBar(items, tab, select, Modifier.fillMaxWidth(), vertical = true)
+                PillBar(items, tab, select, Modifier.fillMaxWidth(), vertical = true, drag = drag)
                 beside?.invoke()
             }
         }
@@ -175,7 +193,7 @@ internal fun DestinationBar(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.s, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PillBar(items, tab, select, Modifier.weight(1f, fill = false))
+                PillBar(items, tab, select, Modifier.weight(1f, fill = false), drag = drag)
                 beside?.invoke()
             }
         }
@@ -215,6 +233,7 @@ internal fun PillBar(
     select: (Int) -> Unit,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
+    drag: PillDrag? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val glass = frosted()
@@ -226,7 +245,7 @@ internal fun PillBar(
         shadowElevation = if (glass) 0.dp else Dimens.barShadow,
         border = if (glass) BorderStroke(Dimens.rim, rimColor(scheme.surface)) else null,
     ) {
-        Tabs(items, tab, select, vertical)
+        Tabs(items, tab, select, vertical, drag)
     }
 }
 
@@ -237,50 +256,150 @@ private fun rimColor(surface: Color) = Brush.verticalGradient(
 )
 
 /**
- * The destinations, with one filled pill behind them that slides from the old tab to the chosen one.
- * Compose takes the phone's "Remove animations" into account by itself.
+ * How a pill that moves its pages is dragged: [move] while the finger is down, [drop] when it lifts,
+ * with where it was, how fast it went in places a second, and the place it is to settle on.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal class PillDrag(
+    val motion: PillMotion,
+    val move: (Float) -> Unit,
+    val drop: (Float, Float, Int) -> Unit,
+)
+
+/**
+ * The destinations, with one filled pill behind them that stretches from the old tab to the chosen
+ * one, or follows a finger dragged along the bar.
+ */
 @Composable
 private fun Tabs(
     items: List<Triple<Int, Int, String>>,
     tab: Int,
     select: (Int) -> Unit,
     vertical: Boolean,
+    drag: PillDrag?,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val selectedIndex = items.indexOfFirst { it.first == tab }
-    // Where the pill is, counted in tabs; it stays put on a page that has no tab of its own
-    var lastIndex by remember { mutableIntStateOf(0) }
-    if (selectedIndex >= 0) lastIndex = selectedIndex
-    val position by animateFloatAsState(lastIndex.toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "pill")
+    // With pages of its own to move, they say where the pill is; without, it keeps that itself
+    val motion = drag?.motion ?: remember { PillMotion().apply { rest(selectedIndex.coerceAtLeast(0).toFloat()) } }
+    var dragging by remember { mutableStateOf(false) }
+    if (drag == null) {
+        // It stays put on a page that has no tab of its own
+        LaunchedEffect(selectedIndex, dragging) {
+            if (dragging || selectedIndex < 0) return@LaunchedEffect
+            val from = motion.position
+            if (from != selectedIndex.toFloat()) {
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    animate(0f, 1f, animationSpec = pillSpring(0.001f)) { part, _ -> motion.set(from, selectedIndex.toFloat(), part) }
+                }
+                motion.rest(selectedIndex.toFloat())
+            }
+        }
+    }
+    // The tab under the pill is the one lit, also while it is being dragged
+    val lit by remember(motion, items.size) { derivedStateOf { motion.position.roundToInt().coerceIn(0, items.size - 1) } }
     // Each tab's place along the bar, as laid out this frame
     val bounds = remember(vertical) { mutableStateMapOf<Int, Rect>() }
+    fun rectAt(position: Float): Rect? {
+        val first = position.toInt().coerceIn(0, items.size - 2)
+        val start = bounds[first] ?: return null
+        val end = bounds[first + 1] ?: return null
+        return lerp(start, end, position - first)
+    }
     val behind = Modifier.drawBehind {
-        if (selectedIndex < 0) return@drawBehind
-        val from = position.toInt().coerceIn(0, items.size - 2)
-        val start = bounds[from] ?: return@drawBehind
-        val end = bounds[from + 1] ?: return@drawBehind
-        val part = position - from
-        val pill = lerp(start, end, part)
-        // Along the bottom the pill is lower than the bar it sits in
-        val height = if (vertical) pill.height else barSize.item.toPx()
-        drawRoundRect(
-            scheme.secondaryContainer,
-            topLeft = Offset(pill.left, if (vertical) pill.top else (size.height - height) / 2),
-            size = Size(pill.width, height),
-            cornerRadius = CornerRadius(minOf(height, pill.width) / 2),
-        )
+        if (selectedIndex < 0 && !dragging) return@drawBehind
+        val start = rectAt(motion.from) ?: return@drawBehind
+        val end = rectAt(motion.to) ?: return@drawBehind
+        val part = motion.part
+        // While dragged it keeps its shape under the finger, with only a little give
+        val (near, far) = pillEdges(part, if (vertical) end.top >= start.top else end.left >= start.left)
+        val ease = if (dragging) 0.5f else 1f
+        val a = part + (near - part) * ease
+        val b = part + (far - part) * ease
+        if (vertical) {
+            val top = start.top + (end.top - start.top) * a
+            val bottom = start.bottom + (end.bottom - start.bottom) * b
+            drawRoundRect(
+                scheme.secondaryContainer, Offset(start.left, top), Size(start.width, bottom - top),
+                CornerRadius(minOf(start.width, bottom - top) / 2),
+            )
+        } else {
+            val left = start.left + (end.left - start.left) * a
+            val right = start.right + (end.right - start.right) * b
+            // Along the bottom the pill is lower than the bar it sits in
+            val height = barSize.item.toPx()
+            drawRoundRect(
+                scheme.secondaryContainer, Offset(left, (size.height - height) / 2), Size(right - left, height),
+                CornerRadius(height / 2),
+            )
+        }
+    }
+    /** The place along the bar under a finger at [at], between the two nearest tabs' middles. */
+    fun placeAt(at: Float): Float {
+        val middles = items.indices.map { bounds[it]?.center?.let { c -> if (vertical) c.y else c.x } ?: return motion.position }
+        for (i in 0 until middles.size - 1) {
+            val part = (at - middles[i]) / (middles[i + 1] - middles[i])
+            if (part in 0f..1f) return i + part
+        }
+        return if (abs(at - middles.first()) < abs(at - middles.last())) 0f else (middles.size - 1).toFloat()
+    }
+    val chosen by rememberUpdatedState(select)
+    val current by rememberUpdatedState(tab)
+    val dragged = Modifier.pointerInput(items.size, vertical, drag, motion) {
+        val tracker = VelocityTracker()
+        var finger = 0f
+        var at = 0f
+        fun follow(position: Float) {
+            at = position
+            if (drag != null) {
+                drag.move(position)
+            } else {
+                val first = position.toInt().coerceIn(0, items.size - 2)
+                motion.set(first.toFloat(), first + 1f, position - first)
+                val near = items[position.roundToInt()].first
+                if (near != current) chosen(near)
+            }
+        }
+        fun lift() {
+            val step = bounds[1]?.center?.let { second ->
+                bounds[0]?.center?.let { first -> if (vertical) second.y - first.y else second.x - first.x }
+            }
+            val velocity = tracker.calculateVelocity()
+            val speed = if (step == null || step == 0f) 0f else (if (vertical) velocity.y else velocity.x) / step
+            val to = (at + speed * FLING_REACH).roundToInt().coerceIn(at.toInt(), ceil(at).toInt())
+            dragging = false
+            if (drag != null) {
+                drag.drop(at, speed, to)
+            } else if (items[to].first != current) {
+                chosen(items[to].first)
+            }
+        }
+        val start: (Offset) -> Unit = {
+            tracker.resetTracking()
+            finger = if (vertical) it.y else it.x
+            dragging = true
+            follow(placeAt(finger))
+        }
+        val move: (PointerInputChange, Float) -> Unit = { change, by ->
+            change.consume()
+            tracker.addPosition(change.uptimeMillis, change.position)
+            finger += by
+            follow(placeAt(finger))
+        }
+        if (vertical) {
+            detectVerticalDragGestures(onDragStart = start, onDragEnd = ::lift, onDragCancel = ::lift, onVerticalDrag = move)
+        } else {
+            detectHorizontalDragGestures(onDragStart = start, onDragEnd = ::lift, onDragCancel = ::lift, onHorizontalDrag = move)
+        }
     }
     val item: @Composable (Int) -> Unit = { index ->
         val (id, icon, label) = items[index]
-        val selected = tab == id
         val content by animateColorAsState(
-            if (selected) scheme.onSecondaryContainer else scheme.onSurface, label = "tabText",
+            if (index == lit && (selectedIndex >= 0 || dragging)) scheme.onSecondaryContainer else scheme.onSurface,
+            label = "tabText",
         )
         Surface(
-            selected = selected,
+            selected = tab == id,
             onClick = { select(id) },
             modifier = Modifier
                 .onPlaced { bounds[index] = Rect(it.positionInParent(), it.size.toSize()) }
@@ -290,51 +409,47 @@ private fun Tabs(
             contentColor = content,
         ) {
             if (vertical) RailItem(icon, label, Modifier.size(railWidth() - Dimens.railPad * 2))
-            else BarItem(icon, label, selected)
+            else BarItem(icon, label)
         }
     }
     if (vertical) {
         // The same margin on every side and square items make the highlight a circle that
         // follows the curve of the pill's ends
         Column(
-            modifier.fillMaxWidth().padding(Dimens.railPad).then(behind),
+            modifier.fillMaxWidth().padding(Dimens.railPad).then(dragged).then(behind),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { items.indices.forEach { item(it) } }
     } else {
         Row(
-            modifier.height(barSize.height).padding(horizontal = Dimens.xs).then(behind),
+            modifier.height(barSize.height).padding(horizontal = Dimens.xs).then(dragged).then(behind),
             verticalAlignment = Alignment.CenterVertically,
         ) { items.indices.forEach { item(it) } }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Every destination keeps its icon, over its label, so nothing moves as the pill passes. */
 @Composable
-private fun BarItem(icon: Int, label: String, selected: Boolean, modifier: Modifier = Modifier) {
-    val grow = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+private fun BarItem(icon: Int, label: String, modifier: Modifier = Modifier) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val tight = width < Dimens.tightBar * fontScale
-    Row(
-        modifier.height(barSize.item).padding(horizontal = if (tight) Dimens.xs else barSize.pad),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.height(barSize.item).widthIn(min = Dimens.barItemMin).padding(horizontal = if (tight) Dimens.xs else barSize.pad),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AnimatedVisibility(
-            selected && !tight,
-            enter = expandHorizontally(grow) + fadeIn(fade),
-            exit = shrinkHorizontally(grow) + fadeOut(fade),
-        ) {
-            Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(barSize.icon))
-        }
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(barSize.icon))
         // The labels grow with the phone's text size only so far: four of them have to share one row
-        val style = MaterialTheme.typography.titleSmall
+        val style = MaterialTheme.typography.labelSmall
         val shrink = (MAX_BAR_TEXT_SCALE / fontScale).coerceAtMost(1f)
-        Text(label, style = style.copy(fontSize = style.fontSize * shrink), maxLines = 1)
+        Text(label, style = style.copy(fontSize = style.fontSize * shrink, lineHeight = style.lineHeight * shrink), maxLines = 1)
     }
 }
 
 private const val MAX_BAR_TEXT_SCALE = 1.15f
+
+/** How far ahead of the finger, in seconds of its speed, a released pill settles. */
+private const val FLING_REACH = 0.15f
 
 /** At the side the icon stands over its label, and every destination keeps its icon. */
 @Composable
@@ -379,7 +494,7 @@ private fun HomeScreen(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
 private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Boolean, scroll: ScrollState) {
     // Each section is movable: turning the phone moves it, and its charts and rings carry on
     val header = remember(ui) {
-        movableContentOf { Header("${ui.version} • Jellyfin ${RuntimeVersions.current.jellyfin}") }
+        movableContentOf { PageHeading(ui.pill, 0) { Header("${ui.version} • Jellyfin ${RuntimeVersions.current.jellyfin}") } }
     }
     val controls = remember(ui, actions) {
         movableContentOf {

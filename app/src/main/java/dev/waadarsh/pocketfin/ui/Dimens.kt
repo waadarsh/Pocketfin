@@ -46,6 +46,8 @@ internal object Dimens {
     /** The margin round the highlight in the side pill, and the play button's arrow beside it. */
     val railPad = 6.dp
     val railGlyph = 32.dp
+    /** The narrowest a destination in the bottom pill gets. */
+    val barItemMin = 64.dp
     /** The narrowest a vitals tile, a headline number and a card with rows of its own may get. */
     val tileMin = 150.dp
     /** The narrowest a console tile on Home may get: four across on a phone held upright. */

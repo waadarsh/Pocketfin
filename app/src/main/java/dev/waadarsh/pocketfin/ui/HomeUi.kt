@@ -44,6 +44,8 @@ class HomeUi {
     var dark by mutableStateOf(true)
     var version by mutableStateOf("")
     var tab by mutableIntStateOf(0)
+    /** Where the pill and the pages are between destinations. */
+    val pill = PillMotion()
     var navVisible by mutableStateOf(true)
 
     var status by mutableStateOf(ServerStatus.STOPPED)
@@ -84,6 +86,10 @@ data class Temperatures(val minutesAgo: List<Float>, val celsius: List<Float>, v
 
 interface HomeActions {
     fun selectTab(tab: Int)
+    /** A finger holds the pill [at] this place along it; the pages go with it. */
+    fun dragTabs(at: Float)
+    /** The finger lifted [at], going [speed] places a second; the pages settle on [place]. */
+    fun dropTabs(at: Float, speed: Float, place: Int)
     fun openJellyfin()
     fun openConsole(place: ConsolePlace)
     fun startServer()

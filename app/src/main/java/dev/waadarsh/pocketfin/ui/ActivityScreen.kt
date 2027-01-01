@@ -74,13 +74,13 @@ object ActivityViews {
     @JvmStatic
     fun activity(context: Context, home: HomeUi, ui: ActivityUi, actions: ActivityActions): View =
         ComposeView(context).apply {
-            setContent { PocketfinTheme(home.dark) { FrostSource { ActivityScreen(ui, home.dark, actions) } } }
+            setContent { PocketfinTheme(home.dark) { FrostSource { ActivityScreen(ui, home.pill, home.dark, actions) } } }
         }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActions, modifier: Modifier = Modifier) {
+private fun ActivityScreen(ui: ActivityUi, pill: PillMotion, dark: Boolean, actions: ActivityActions, modifier: Modifier = Modifier) {
     // With the keyboard up there is only room for the search, the levels and what they find
     val typing = WindowInsets.isImeVisible
     Surface(modifier.fillMaxSize()) {
@@ -108,13 +108,15 @@ private fun ActivityScreen(ui: ActivityUi, dark: Boolean, actions: ActivityActio
                 val controls = remember(ui, actions) {
                     movableContentOf { typing: Boolean, result: LogResult ->
                         if (!typing) {
-                            Column {
-                                Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
-                                Text(
-                                    "Live server log and errors",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            PageHeading(pill, 1) {
+                                Column {
+                                    Text("Activity", style = MaterialTheme.typography.headlineMediumEmphasized)
+                                    Text(
+                                        "Live server log and errors",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             Summary(ui.errors, ui.warnings)
                         }
