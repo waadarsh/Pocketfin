@@ -433,6 +433,21 @@ public final class BackupRestoreManager {
         return app.equalsIgnoreCase("Pocketfin") || app.equalsIgnoreCase(LegacyNames.BACKUP_APP);
     }
 
+    /** A manifest is a few hundred bytes; this only stops a crafted one from filling the memory. */
+    static final int MAX_MANIFEST_BYTES = 1 << 20;
+
+    static String readManifest(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n; (n = in.read(buffer)) > 0; ) {
+            if (bytes.size() + n > MAX_MANIFEST_BYTES) {
+                throw new java.io.IOException("The backup's description is too large to be genuine.");
+            }
+            bytes.write(buffer, 0, n);
+        }
+        return bytes.toString(StandardCharsets.UTF_8.name());
+    }
+
     private static void verifyArchive(InputStream in) throws Exception {
         boolean hasMeta = false;
         try (ZipInputStream zis = new ZipInputStream(in)) {
@@ -441,12 +456,7 @@ public final class BackupRestoreManager {
             while ((entry = zis.getNextEntry()) != null) {
                 if (isManifest(entry.getName())) {
                     hasMeta = true;
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    int read;
-                    while ((read = zis.read(buf)) > 0) {
-                        baos.write(buf, 0, read);
-                    }
-                    String metaContent = baos.toString(StandardCharsets.UTF_8.name());
+                    String metaContent = readManifest(zis);
                     String lowered = metaContent.toLowerCase(Locale.ROOT);
                     if (!lowered.contains("\"pocketfin\"")
                             && !lowered.contains("\"" + LegacyNames.BACKUP_APP.toLowerCase(Locale.ROOT) + "\"")) {
@@ -1007,7 +1017,10 @@ public final class BackupRestoreManager {
         if (!metaFile.exists()) {
             throw new IllegalArgumentException("Invalid backup: Missing " + META_FILENAME);
         }
-        String metaContent = readFileToString(metaFile);
+        String metaContent;
+        try (FileInputStream in = new FileInputStream(metaFile)) {
+            metaContent = readManifest(in);
+        }
         boolean isPocketfin = false;
         List<ManifestEntry> entries = new ArrayList<>();
 
@@ -1489,11 +1502,8 @@ public final class BackupRestoreManager {
             if (entry == null) entry = zip.getEntry(LegacyNames.BACKUP_META);
             if (entry != null) {
                 try (InputStream in = zip.getInputStream(entry)) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
                     java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"timestamp\"\\s*:\\s*(\\d+)")
-                            .matcher(bytes.toString(StandardCharsets.UTF_8.name()));
+                            .matcher(readManifest(in));
                     if (m.find()) return Long.parseLong(m.group(1));
                 }
             }

@@ -218,6 +218,8 @@ longer hold signed-in devices or API keys.
 switched off. The pill can be dragged, along the bottom and up the side, and moves on one spring with its pages.
 Converted playback with seeking, HDR10 and HLG was run through the server on the S23.
 
+2.1.2: a backup's description file is read only up to 1 MB, so a crafted one cannot fill the memory.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

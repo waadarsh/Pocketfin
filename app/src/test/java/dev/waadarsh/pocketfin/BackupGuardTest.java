@@ -131,4 +131,17 @@ public class BackupGuardTest {
         assertNull(BackupRestoreManager.keepOtherLibraryAside(latest, live, temp.newFolder()));
         assertTrue(latest.isFile());
     }
+
+    @Test
+    public void manifestIsReadOnlyUpToItsLimit() throws IOException {
+        byte[] most = new byte[BackupRestoreManager.MAX_MANIFEST_BYTES];
+        Arrays.fill(most, (byte) 'a');
+        assertEquals(most.length,
+                BackupRestoreManager.readManifest(new java.io.ByteArrayInputStream(most)).length());
+
+        byte[] over = Arrays.copyOf(most, most.length + 1);
+        over[most.length] = 'a';
+        assertThrows(IOException.class,
+                () -> BackupRestoreManager.readManifest(new java.io.ByteArrayInputStream(over)));
+    }
 }
