@@ -59,7 +59,7 @@ administrator.
 - **Dashboard:** what is playing and why it is converted, tasks, storage, item counts, activity, play charts and recently added posters.
 - **Libraries:** folders added with Android's folder picker, scans with their progress, details languages and sources, and items you can search, re-match, refresh or delete.
 - **Users:** library access, permissions, passwords, Quick Connect and signed-in devices, including what each has played.
-- **Server:** name, details language and country, API keys, plugins and their repositories, networking, task schedules and log files.
+- **Server:** name, details language and country, API keys, plugins and their repositories, networking, task schedules, and the video conversion logs on Activity.
 
 Each plugin's own settings pages, Live TV, branding and parental ratings or access times have no screen here;
 use Jellyfin's web dashboard for those.

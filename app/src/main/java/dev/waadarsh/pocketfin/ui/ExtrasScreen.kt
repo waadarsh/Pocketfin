@@ -154,11 +154,17 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
     }
     val catalog = ui.catalog
     if (catalog == null) {
-        if (ui.problem == null && ui.busy == null && ui.repositories != null) {
+        if (ui.busy == null && ui.repositories != null) {
             SectionTitle("Catalog")
             SectionCard {
-                Text("The server is reading the repositories. This can take a couple of minutes.")
-                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                if (ui.problem == null) {
+                    Text("The server is reading the repositories. This can take a couple of minutes.")
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    // Said again here: the message at the top is out of sight from this far down
+                    Text("The server could not read the catalog.", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = actions::retry, shapes = ButtonDefaults.shapes()) { Text("Try again") }
+                }
             }
         }
         return
@@ -227,7 +233,7 @@ private fun ColumnScope.Schedules(tasks: List<ScheduleRow>, actions: ExtrasActio
 private fun ColumnScope.Logs(files: List<LogFileRow>, actions: ExtrasActions) {
     Muted("Logs can name your files, users and devices. Take care who sees them.")
     Group {
-        if (files.isEmpty()) SettingRow("There are no log files", null)
+        if (files.isEmpty()) SettingRow("No video has needed converting yet", null)
         files.forEach { file -> SettingRow(file.name, file.detail, onClick = { actions.openLog(file.name) }) }
     }
 }

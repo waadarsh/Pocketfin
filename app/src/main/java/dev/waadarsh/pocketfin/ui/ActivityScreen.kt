@@ -260,6 +260,7 @@ private fun LogActions(ui: ActivityUi, actions: ActivityActions, modifier: Modif
             },
         ) { Text(if (ui.wrap) "Wrapped" else "Unwrapped") }
         FilledTonalButton(onClick = actions::copyLogs) { Text("Copy") }
+        FilledTonalButton(onClick = { openExtras(context, ExtrasPage.LOGS) }) { Text("Conversion logs") }
         TextButton(
             onClick = actions::clearLogs,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

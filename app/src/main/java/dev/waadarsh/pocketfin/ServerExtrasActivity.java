@@ -573,6 +573,8 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
         Instant now = Instant.now();
         List<LogFileRow> rows = new ArrayList<>();
         for (ServerLogFiles.LogFile file : ServerLogFiles.files(new JSONArray(api.get("/System/Logs")))) {
+            // The server's own log is on Activity; these are the ones it writes for each conversion
+            if (!file.name.startsWith("FFmpeg")) continue;
             rows.add(new LogFileRow(file.name, MediaStorageManager.formatBytes(file.size) + ", changed "
                     + ServerData.ago(file.modified, now)));
         }

@@ -36,7 +36,7 @@ enum class ConsolePlace(val label: String, val page: AdminPage, val extra: Extra
     PLUGINS("Plugins", AdminPage.SERVER, ExtrasPage.CATALOG),
     NETWORK("Network", AdminPage.SERVER, ExtrasPage.NETWORK),
     SCHEDULES("Schedules", AdminPage.SERVER, ExtrasPage.SCHEDULES),
-    LOGS("Log files", AdminPage.SERVER, ExtrasPage.LOGS),
+    LOGS("Conversion logs", AdminPage.SERVER, ExtrasPage.LOGS),
 }
 
 /** What the Home screen shows. The activity owns the server logic and writes the results here. */

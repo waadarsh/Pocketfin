@@ -527,6 +527,11 @@ private fun Accounts(ui: SettingsUi, actions: SettingsActions) {
         Button(onClick = actions::openTailscale, Modifier.fillMaxWidth()) {
             Text(if (remote.installed || url != null) "Open Tailscale" else "Get Tailscale")
         }
+        val context = LocalContext.current
+        Secondary("The server must also allow it: Remote access, under Networking.")
+        FilledTonalButton(onClick = { openExtras(context, ExtrasPage.NETWORK) }, Modifier.fillMaxWidth()) {
+            Text("Remote access setting")
+        }
     }
 }
 

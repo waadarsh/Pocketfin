@@ -9,7 +9,8 @@ enum class ExtrasPage(val title: String, val detail: String) {
     CATALOG("Plugins", "Installed plugins, the catalog and repositories"),
     NETWORK("Networking", "Remote access and published addresses"),
     SCHEDULES("Task schedules", "When the server's tasks run by themselves"),
-    LOGS("Server logs", "Read the server's log files"),
+    /** Reached from Activity, which shows the server's own log. */
+    LOGS("Conversion logs", "What the server did to convert a video"),
 }
 
 data class CatalogRow(val id: String, val name: String, val detail: String, val category: String)
