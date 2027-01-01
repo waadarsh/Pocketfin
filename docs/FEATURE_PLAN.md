@@ -214,6 +214,10 @@ is missing; the reset PIN is never written to a file. Rollback and scheduled bac
 Jellyfin now gets a folder of fallback fonts (it was given a single file), and the automatic database copies no
 longer hold signed-in devices or API keys.
 
+2.1.1: recovery unpacks no more than a backup should hold; a scheduled backup is encrypted unless that is
+switched off. The pill can be dragged, along the bottom and up the side, and moves on one spring with its pages.
+Converted playback with seeking, HDR10 and HLG was run through the server on the S23.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

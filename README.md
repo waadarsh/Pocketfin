@@ -105,6 +105,7 @@ apps.
 ### Look
 
 - Jetpack Compose with Material 3 Expressive, layouts for landscape and tablets, and an OLED black mode.
+- Change tabs by tapping the pill or dragging along it.
 - Optional Pocketfin theme for the Jellyfin pages, which after a server restart also reaches other Jellyfin apps through the server's Custom CSS (your own CSS is kept).
 
 ### Away from home
