@@ -512,7 +512,8 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     private void showJobs(JSONArray tasks) throws JSONException {
         List<JobRow> rows = new ArrayList<>();
         for (ServerData.Job job : ServerData.jobs(tasks)) {
-            rows.add(new JobRow(job.id, job.name, job.running, job.progress, job.lastResult));
+            rows.add(new JobRow(job.id, job.name, job.running, job.progress, job.lastResult,
+                    "RefreshLibrary".equals(job.key)));
         }
         onUi(() -> ui.setJobs(rows));
     }

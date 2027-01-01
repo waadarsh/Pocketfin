@@ -16,7 +16,8 @@ data class PlayingRow(
     val reasons: String,
 )
 
-data class JobRow(val id: String, val name: String, val running: Boolean, val progress: Float, val lastResult: String)
+data class JobRow(val id: String, val name: String, val running: Boolean, val progress: Float, val lastResult: String,
+    val libraryScan: Boolean = false)
 
 data class LogRow(val text: String, val time: String, val bad: Boolean)
 

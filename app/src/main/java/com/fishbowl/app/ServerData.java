@@ -26,6 +26,7 @@ final class ServerData {
 
     static final class Job {
         String id;
+        String key;
         String name;
         boolean running;
         float progress;
@@ -141,6 +142,7 @@ final class ServerData {
             if (task.optBoolean("IsHidden")) continue;
             Job job = new Job();
             job.id = task.getString("Id");
+            job.key = task.optString("Key");
             job.name = text(task, "Name");
             job.running = !"Idle".equals(task.optString("State"));
             job.progress = (float) (task.optDouble("CurrentProgressPercentage", 0) / 100);

@@ -404,11 +404,14 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             first = {
                 header()
                 controls()
-                console()
                 connect()
                 temperature()
             },
-            second = { vitals() },
+            // Beside the status card, so the way in needs no scrolling on a phone turned sideways
+            second = {
+                console()
+                vitals()
+            },
         )
     } else {
         header()

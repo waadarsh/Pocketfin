@@ -576,6 +576,8 @@ private fun ColumnScope.Libraries(ui: AdminUi, actions: AdminActions) {
             Text("Scan all", Modifier.padding(start = Dimens.s))
         }
     }
+    // The scan started above is watched here, not only on the dashboard
+    ui.jobs?.firstOrNull { it.libraryScan && it.running }?.let { Job(it, actions) }
     if (ui.libraries.isNotEmpty()) {
         FilledTonalButton(onClick = actions::browseItems, Modifier.fillMaxWidth()) { Text("Browse and fix items") }
     }
