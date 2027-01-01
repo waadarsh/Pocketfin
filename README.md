@@ -151,7 +151,7 @@ so run one server at a time.
 - Several video conversions at once have not been tested.
 - HDR other than HDR10 (for example Dolby Vision profile 5 or HLG) is not converted by the chip path.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
-- Some administration actions had not been tried on a phone when they were released: user permissions, API keys, the web client switch, first-time setup, deleting an item, installing a plugin, changing network settings and removing a task schedule.
+- Not yet tried on a phone: first-time setup on an empty server, copying an API key, setting a user's password and switching remote access off.
 
 What could be done about these is in [docs/LIMITATIONS_2.0.md](docs/LIMITATIONS_2.0.md).
 
