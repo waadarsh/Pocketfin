@@ -202,6 +202,10 @@ refresh, the delete warning (cancelled) and reordering a source. Not tried: conf
 opens at its end, and a schedule was added. Publishing an address and removing a schedule ask for the phone lock and
 were not completed; installing a plugin and switching remote access were not tried.
 
+2.0.0: the app is the server console. The round button opens Your server and Open Jellyfin moved to the status
+card; Material 3 Expressive pass over the admin screens (pickers, rows, buttons, fields, menus); library scan
+progress on Libraries; memory limits up to 4 GB; release notes for skipped versions.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
