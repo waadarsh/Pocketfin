@@ -1,6 +1,6 @@
 {
-  "tag": "runtime-12.4.0-1",
-  "url": "https://github.com/waadarsh/Pocketfin/releases/download/runtime-12.4.0-1/",
+  "tag": "runtime-12.4.0-2",
+  "url": "https://github.com/waadarsh/Pocketfin/releases/download/runtime-12.4.0-2/",
   "pieces": [
     {
       "name": "jellyfin-bootstrap.tar.000.xz",
@@ -129,38 +129,38 @@
     },
     {
       "name": "jellyfin-bootstrap.tar.025.xz",
-      "size": 2771352,
-      "sha256": "687ec44891423eafa7526440bfc59850a5f90b0283fd32ea152197b98d18a09d"
+      "size": 2755908,
+      "sha256": "5784eb22b050ecc555889c3cdd841e5c9749557e072650cba7352cf03b304fbf"
     },
     {
       "name": "jellyfin-bootstrap.tar.026.xz",
-      "size": 2689996,
-      "sha256": "3729e40f26542838de00ebd025567e6510485e99624d13dd6ead140c5a2033af"
+      "size": 2270552,
+      "sha256": "dae94db4f3edce6cfecb8e2a9e2f361261f341cf7b96c49c153a162ed661012d"
     },
     {
       "name": "jellyfin-bootstrap.tar.027.xz",
-      "size": 1813080,
-      "sha256": "d3d61264434509a8a36b56b6b750b045eeb6d8b22c245d4a71017b647a33caa0"
+      "size": 2252072,
+      "sha256": "c11b4926142409a537b589db5f6993ec3ddbba81cc2e033375815d29a3a92ace"
     },
     {
       "name": "jellyfin-bootstrap.tar.028.xz",
-      "size": 2727440,
-      "sha256": "946a6b986f0d5b0fd7893bb553c15bfa88f9294817b5d1b78c8e483848c89287"
+      "size": 1817924,
+      "sha256": "83e81ae0de9d7df621e1da3e0251193e71267cd54c23c8f72d046076ea54ccbd"
     },
     {
       "name": "jellyfin-bootstrap.tar.029.xz",
-      "size": 2968096,
-      "sha256": "e780b5b5aa1b534f4912a1a98d8edf487ab9c7ed3c1d3361e433baf2be20b1b5"
+      "size": 3145168,
+      "sha256": "31909848f6178062356412cdf324e275cd1eb9d3c2d76127027ec5cc99a3bb31"
     },
     {
       "name": "jellyfin-bootstrap.tar.030.xz",
-      "size": 2512288,
-      "sha256": "516231a21a34e5386123f5debc253e139613565ccff1f12770cf77d47f48ab4d"
+      "size": 2824576,
+      "sha256": "a5934790215c892a173c8616fc1d0f6ab3f0b8e8e307ea412560274240a0ccf3"
     },
     {
       "name": "jellyfin-bootstrap.tar.031.xz",
-      "size": 1228516,
-      "sha256": "1646b9a166a4029cfb7325f7fddd75087d8523a024bd12a39d96ccfddd61038c"
+      "size": 1970772,
+      "sha256": "12f875fcdaf93906cf1f72153f0f25ce1ba05627f8a3994b9897edec6e66caf7"
     }
   ]
 }

@@ -492,7 +492,7 @@ private fun Accounts(ui: SettingsUi, actions: SettingsActions) {
     }
     val accounts = ui.accounts
     if (accounts != null && accounts.isEmpty()) {
-        Secondary("No Jellyfin accounts yet. Finish setup in the Jellyfin web page.")
+        Secondary("No Jellyfin accounts yet. Set up your server first, under Your server.")
     }
     accounts?.forEach { account ->
         SectionCard {

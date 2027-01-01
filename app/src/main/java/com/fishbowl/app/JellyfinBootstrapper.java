@@ -24,7 +24,9 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 public class JellyfinBootstrapper {
 
     private static final String TAG = "JellyfinBootstrapper";
-    private static final String INITIALIZED_MARKER_FILE = ".jellyfin_initialized_v12.4.0-2";
+    // Names the runtime this app carries (the tag in runtime/runtime.lock). After an update that changes it,
+    // the marker on the phone no longer matches and the new runtime is unpacked; server data is not touched.
+    static final String INITIALIZED_MARKER_FILE = RuntimeInstall.MARKER_PREFIX + "runtime-12.4.0-2";
     /** The runtime, as the pieces tools/pack-bootstrap.py makes. */
     private static final String ASSET_PREFIX = "jellyfin-bootstrap.tar.";
     private static final long MIN_REQUIRED_BYTES = 1000L * 1024L * 1024L; // ~1.0 GB minimum required free space

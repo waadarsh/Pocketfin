@@ -185,6 +185,23 @@ in MKV repair, and devices other than the S23.
 1.15.1: recently added posters removed from Home. They belong in the admin screens planned for 2.0.0; the code
 (HomePosters, LibraryPosters, ui/PosterSection) is kept for that.
 
+1.16.0: jellyfin-ffmpeg 8.1.4-1 (runtime-12.4.0-2). The installed marker is now named after the runtime, so an update
+that changes the runtime unpacks it on the next start.
+1.17.0: the admin screens of
+`CONSOLE_SERVER_PLAN.md` (first-time setup, a Server page, user permissions, a switch to run without the
+web client), with the posters on the dashboard (`HomePosters` is now `RecentPosters`). The web client
+stays and stays on by default.
+
+On the S23: posters, rotation, the Server page, renaming and library options. Not tried: first-time setup, anything that
+asks for the phone lock (permissions, API keys, the web client switch), and non-admin library access.
+
+1.18.0: browse, identify, refresh and delete items; per-library languages and sources. On the S23: search, identify,
+refresh, the delete warning (cancelled) and reordering a source. Not tried: confirming a delete, which asks for the phone lock.
+
+1.19.0: plugin catalog and repositories, networking, task schedules and server logs. On the S23: all four pages load, a log
+opens at its end, and a schedule was added. Publishing an address and removing a schedule ask for the phone lock and
+were not completed; installing a plugin and switching remote access were not tried.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

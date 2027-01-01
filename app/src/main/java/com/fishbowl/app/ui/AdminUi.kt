@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 
 enum class AdminStage { LOADING, OFF, SETUP, SIGN_IN, READY }
 
-enum class AdminPage(val title: String) { DASHBOARD("Dashboard"), LIBRARIES("Libraries"), USERS("Users") }
+enum class AdminPage(val title: String) { DASHBOARD("Dashboard"), LIBRARIES("Libraries"), USERS("Users"), SERVER("Server") }
 
 data class PlayingRow(
     val title: String,
@@ -65,7 +65,9 @@ class AdminUi {
     var log by mutableStateOf<List<LogRow>?>(null)
     var disks by mutableStateOf<List<DiskRow>?>(null)
     var counts by mutableStateOf<List<CountRow>?>(null)
-    var recent by mutableStateOf(emptyList<String>())
+    var posters by mutableStateOf(emptyList<Poster>())
+    /** Whether the owner has turned the web client off. */
+    var webClientOff by mutableStateOf(false)
     var seen by mutableStateOf<List<SeenRow>?>(null)
 
     /** Whether the server answered the last time it was asked. */
@@ -82,9 +84,12 @@ class AdminUi {
     var devices by mutableStateOf<List<DeviceRow>?>(null)
     var plays by mutableStateOf<PlaysChart?>(null)
     var formats by mutableStateOf<FormatsChart?>(null)
+    var server by mutableStateOf<ServerInfoRow?>(null)
+    var apiKeys by mutableStateOf<List<ApiKeyRow>?>(null)
+    var plugins by mutableStateOf<List<PluginRow>?>(null)
 }
 
-interface AdminActions {
+interface AdminActions : AdminServerActions, AdminItemActions {
     fun close()
     fun retry()
     fun setUpServer()
@@ -105,6 +110,7 @@ interface AdminActions {
     fun userLibraries(id: String)
     fun userPassword(id: String)
     fun deleteUser(id: String)
+    fun userPermissions(id: String)
     fun quickConnect(id: String)
     fun chooseDeviceToSignOut()
     fun showDeviceChecks()
