@@ -1588,6 +1588,9 @@ public final class BackupRestoreManager {
                     return;
                 }
 
+                // These copies sit unencrypted in shared storage, so they carry no way into the server
+                removeSignIns(snapshot);
+
                 // 1. Primary destination: /sdcard/PocketfinMedia/data/jellyfin.db
                 File pocketfinDataDir = new File(MediaStorageManager.DEFAULT_MEDIA_ROOT, "data");
                 publishCopy(snapshot, new File(pocketfinDataDir, "jellyfin.db"), workDir);
@@ -1614,6 +1617,24 @@ public final class BackupRestoreManager {
                 deleteRecursively(scratch);
             }
         });
+    }
+
+    /**
+     * Removes signed-in devices and API keys, so that a restore asks to sign in again. Password
+     * hashes stay: without them nobody could.
+     */
+    static void removeSignIns(File database) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(database.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.NO_LOCALIZED_COLLATORS)) {
+            for (String table : new String[]{"Devices", "ApiKeys"}) {
+                try (Cursor found = db.rawQuery(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{table})) {
+                    if (found.moveToFirst()) db.execSQL("DELETE FROM " + table);
+                }
+            }
+            // Deleted rows stay readable in the file until it is rewritten
+            db.execSQL("VACUUM");
+        }
     }
 
     /** A copy of the database with its journal folded in, where SQLite allows. */

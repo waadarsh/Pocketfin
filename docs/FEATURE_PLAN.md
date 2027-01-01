@@ -207,10 +207,12 @@ mapping. Runtime `runtime-12.4.0-3` drops a leftover settings file. Tested on th
 Helio G25): figures in the README. The G10's decoder cannot tone map and its graphics driver is closed to apps,
 so HDR there converts only with tone mapping off.
 
-2.1.0 (not released): HLG converted on the video chip (3.2x against 1.8x for a 4K clip on the S23, the converter
+2.1.0: HLG converted on the video chip (3.2x against 1.8x for a 4K clip on the S23, the converter
 alone); a new runtime is on trial until the server has started on it; scheduled backups; a limit on what a backup
 may unpack. Also: the plugin catalog waits as long as the server does; no plain key file when a phone's keystore
 is missing; the reset PIN is never written to a file. Rollback and scheduled backups tried on the S23.
+Jellyfin now gets a folder of fallback fonts (it was given a single file), and the automatic database copies no
+longer hold signed-in devices or API keys.
 
 ### Charts
 

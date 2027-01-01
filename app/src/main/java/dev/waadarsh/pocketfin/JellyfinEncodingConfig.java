@@ -7,6 +7,10 @@ import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.util.regex.Matcher;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.Files;
+import java.io.IOException;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
@@ -82,6 +86,14 @@ public final class JellyfinEncodingConfig {
             saveEncodingXml(opts);
             Log.i(TAG, "Initialized default encoding.xml with software NEON SIMD transcoding.");
         } else {
+            // Edited in place: writing the whole file again would drop settings these options lack
+            try {
+                String xml = new String(Files.readAllBytes(xmlFile.toPath()), StandardCharsets.UTF_8);
+                String repaired = repairFontPath(xml, detectSystemFallbackFont());
+                if (!repaired.equals(xml)) Files.write(xmlFile.toPath(), repaired.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                Log.w(TAG, "Could not point Jellyfin at the font folder: " + e.getMessage());
+            }
             EncodingOptions existing = loadEncodingConfig(context);
             if (existing.fallbackFontPath == null || existing.fallbackFontPath.isEmpty()) {
                 existing.fallbackFontPath = detectSystemFallbackFont();
@@ -228,21 +240,51 @@ public final class JellyfinEncodingConfig {
         return xml.substring(start + open.length(), end).trim();
     }
 
+    /** Scripts the players' own Latin font does not draw, plus Roboto for Greek and Cyrillic. */
+    private static final String[] FALLBACK_FONTS = {
+            "Roboto-Regular.ttf", "NotoSansDevanagari-VF.ttf", "NotoSansBengali-VF.ttf",
+            "NotoSansGurmukhi-VF.ttf", "NotoSansGujarati-Regular.ttf", "NotoSansOriya-Regular.ttf",
+            "NotoSansTamil-VF.ttf", "NotoSansTelugu-VF.ttf", "NotoSansKannada-VF.ttf",
+            "NotoSansMalayalam-VF.ttf", "NotoSansSinhala-VF.ttf", "NotoSansThai-Regular.ttf",
+            "NotoNaskhArabic-Regular.ttf", "NotoSansHebrew-Regular.ttf",
+    };
+
+    /**
+     * Jellyfin reads a folder of fonts, not one file. Empty where the phone has none of them.
+     */
     public static String detectSystemFallbackFont() {
-        String[] candidates = {
-                "/system/fonts/Roboto-Regular.ttf",
-                "/system/fonts/RobotoFlex-Regular.ttf",
-                "/system/fonts/RobotoStatic-Regular.ttf",
-                "/system/fonts/NotoSans-Regular.ttf",
-                "/system/fonts/DroidSansFallback.ttf"
-        };
-        for (String p : candidates) {
-            File f = new File(p);
-            if (f.exists() && f.canRead()) {
-                return f.getAbsolutePath();
+        if (AppPaths.HOME_DIR == null) return "";
+        File folder = new File(AppPaths.HOME_DIR, ".pocketfin/fonts");
+        return fillFontFolder(new File("/system/fonts"), folder) > 0 ? folder.getAbsolutePath() : "";
+    }
+
+    /** Copies the fonts that are missing or changed, and says how many the folder now holds. */
+    static int fillFontFolder(File from, File folder) {
+        int held = 0;
+        for (String name : FALLBACK_FONTS) {
+            File font = new File(from, name);
+            if (!font.isFile()) continue;
+            File copy = new File(folder, name);
+            if (copy.length() != font.length()) {
+                try {
+                    folder.mkdirs();
+                    Files.copy(font.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    Log.w(TAG, "Could not copy " + name + ": " + e.getMessage());
+                    copy.delete();
+                    continue;
+                }
             }
+            held++;
         }
-        return "";
+        return held;
+    }
+
+    /** Up to 2.0.0 the path was one of the phone's font files, which Jellyfin cannot use. */
+    static String repairFontPath(String xml, String folder) {
+        if (folder.isEmpty()) return xml;
+        return xml.replaceAll("<FallbackFontPath>/system/fonts/[^<]*</FallbackFontPath>",
+                Matcher.quoteReplacement("<FallbackFontPath>" + folder + "</FallbackFontPath>"));
     }
 
     public static synchronized void updateAudioSubtitleOptions(Context context, int downMixBoost, boolean extractSubtitles) {

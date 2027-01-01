@@ -81,7 +81,7 @@ apps.
 - Conversion runs in software by default. The **Use phone's video chip** switch uses the chip to decode (H.264, HEVC, VP9, AV1) and encode (H.264, and HEVC for players that ask for it), and falls back to software when a trial run on the chip fails. What the chip can do differs between phones.
 - HDR10 and HLG (HEVC) to SDR on the phone's video and graphics chips, with the video chip switch on and where the phone's chips can do it.
 - **HDR tone mapping** switch: on, converted HDR has normal colours; off, the processor skips that step, which is faster and works on phones with little memory, but looks washed out.
-- Subtitle burn-in using the phone's fonts.
+- Subtitle burn-in using the phone's fonts, and fallback fonts for styled subtitles in Indian scripts, Arabic, Hebrew, Thai, Greek and Cyrillic, where the phone has them.
 - MKV repair: rewrite the index of files that will not seek, without re-encoding.
 
 ### Files and data
@@ -115,7 +115,8 @@ ports on your router itself.
 ### Privacy
 
 There is no analytics or tracking. The app itself goes online to check GitHub for updates, and to TMDB if you
-add your own API key. Jellyfin fetches posters and details, and installs plugins, as it normally does.
+add your own API key. The automatic database copies in shared storage leave out signed-in devices and API keys, so
+restoring from one asks you to sign in again; they still hold password hashes. Jellyfin fetches posters and details, and installs plugins, as it normally does.
 
 ## Requirements
 
@@ -187,6 +188,8 @@ so run only one server on that port at a time.
 - Only HDR10 and HLG can be converted on the chips. Dolby Vision profile 5 is tone mapped on the processor.
 - The memory limits have no measured saving, and Android can still end the server when memory runs short.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
+- No fallback font for Chinese, Japanese or Korean subtitles: the phone keeps those in a format Jellyfin does not read.
+- The Nokia G10 figures above were measured on 2.0.0.
 - Not yet tried on a phone: setting a user's password and switching remote access off.
 
 ## Build from source
