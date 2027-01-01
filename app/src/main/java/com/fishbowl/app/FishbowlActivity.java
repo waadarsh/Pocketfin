@@ -3800,6 +3800,7 @@ public final class FishbowlActivity extends AppCompatActivity
         boolean running = state == JellyfinController.State.RUNNING;
         homeUi.setOpenVisible(running);
         homeUi.setOpenReady(isReady);
+        homeUi.setWebClientOn(WebClient.isOn(this));
 
         boolean startEnabled = false;
         String startLabel;

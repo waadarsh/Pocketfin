@@ -55,6 +55,7 @@ class HomeUi {
 
     var openVisible by mutableStateOf(false)
     var openReady by mutableStateOf(false)
+    var webClientOn by mutableStateOf(true)
     var startLabel by mutableStateOf("Start server")
     var startEnabled by mutableStateOf(true)
     var stopEnabled by mutableStateOf(false)

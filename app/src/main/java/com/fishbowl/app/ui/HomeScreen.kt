@@ -27,7 +27,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
@@ -100,10 +99,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.ui.text.font.FontFamily
@@ -124,7 +119,7 @@ object HomeViews {
 }
 
 /**
- * The destinations in a pill, with Open Jellyfin in a round button beside it. It floats over
+ * The destinations in a pill, with Your server in a round button beside it. It floats over
  * the page, which scrolls underneath. In a wide window the pill stands at the side instead, with
  * the button under it, so the view holding this covers the whole window.
  */
@@ -193,7 +188,7 @@ private fun OpenButton(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
     val scheme = MaterialTheme.colorScheme
     val ready = ui.openVisible && ui.openReady
     Surface(
-        onClick = { if (ready) actions.openJellyfin() else actions.selectTab(0) },
+        onClick = { if (ready) actions.openConsole(ConsolePlace.DASHBOARD) else actions.selectTab(0) },
         modifier = modifier,
         shape = CircleShape,
         color = if (ready) scheme.primary else scheme.surfaceContainerHighest,
@@ -204,8 +199,8 @@ private fun OpenButton(ui: HomeUi, actions: HomeActions, modifier: Modifier = Mo
         val atSide = useRail()
         Box(Modifier.size(if (atSide) railWidth() else barSize.height), contentAlignment = Alignment.Center) {
             Icon(
-                Icons.Filled.PlayArrow,
-                if (ready) "Open Jellyfin" else "Jellyfin is not running",
+                painterResource(R.drawable.ic_server),
+                if (ready) "Your server" else "The server is not running",
                 Modifier.size(if (atSide) Dimens.railGlyph else barSize.glyph),
             )
         }
@@ -390,7 +385,6 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             if (ui.batteryPrompt) BatteryCard(actions)
         }
     }
-    val console = remember(actions) { movableContentOf { ConsoleSection(actions::openConsole) } }
     val connect = remember(ui) { movableContentOf { ConnectRow(ui) } }
     val vitals = remember(ui) { movableContentOf { VitalsSection(ui.vitals) } }
     val temperature = remember(ui) {
@@ -407,70 +401,15 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
                 connect()
                 temperature()
             },
-            // Beside the status card, so the way in needs no scrolling on a phone turned sideways
-            second = {
-                console()
-                vitals()
-            },
+            second = { vitals() },
         )
     } else {
         header()
         controls()
-        console()
         vitals()
         temperature()
         connect()
     }
-}
-
-/** The way into everything that runs the server: as many across as fit. */
-@Composable
-private fun ConsoleSection(open: (ConsolePlace) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-        Text(
-            "Your server",
-            Modifier.padding(start = Dimens.xs, top = Dimens.s),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        CardGrid(Dimens.shortcutMin) { ConsolePlace.entries.forEach { ConsoleTile(it, open) } }
-    }
-}
-
-@Composable
-private fun ConsoleTile(place: ConsolePlace, open: (ConsolePlace) -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = { open(place) },
-        modifier = modifier.semantics { role = Role.Button },
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            Modifier.padding(horizontal = Dimens.xs, vertical = Dimens.m),
-            verticalArrangement = Arrangement.spacedBy(Dimens.xs, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                iconOf(place),
-                contentDescription = null,
-                Modifier.size(Dimens.statusGlyph),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(place.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun iconOf(place: ConsolePlace): Painter = when (place) {
-    ConsolePlace.DASHBOARD -> painterResource(R.drawable.ic_activity)
-    ConsolePlace.LIBRARIES -> painterResource(R.drawable.ic_storage)
-    ConsolePlace.USERS -> painterResource(R.drawable.ic_users)
-    ConsolePlace.SERVER -> painterResource(R.drawable.ic_settings)
-    ConsolePlace.PLUGINS -> rememberVectorPainter(Icons.Filled.AddCircle)
-    ConsolePlace.NETWORK -> rememberVectorPainter(Icons.Filled.Share)
-    ConsolePlace.SCHEDULES -> rememberVectorPainter(Icons.Filled.DateRange)
-    ConsolePlace.LOGS -> rememberVectorPainter(Icons.AutoMirrored.Filled.List)
 }
 
 @Composable
@@ -639,9 +578,16 @@ private fun Badge(shape: Shape, color: Color, content: Color, icon: ImageVector,
 private fun ServerButtons(ui: HomeUi, actions: HomeActions, modifier: Modifier = Modifier) {
     Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         val big = Modifier.fillMaxWidth().heightIn(min = Dimens.primaryButton)
-        // Once the server is ready, the round button in the bar opens Jellyfin
+        // Watching happens in Jellyfin's web page; without the web client there is nothing to open
         if (ui.openVisible) {
-            if (!ui.openReady) Text("Starting web page…", style = MaterialTheme.typography.titleMedium)
+            if (!ui.openReady) {
+                Text("Starting web page…", style = MaterialTheme.typography.titleMedium)
+            } else if (ui.webClientOn) {
+                Button(onClick = actions::openJellyfin, shapes = ButtonDefaults.shapes(), modifier = big) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(Dimens.icon))
+                    Text("Open Jellyfin", Modifier.padding(start = Dimens.s), style = MaterialTheme.typography.titleMediumEmphasized)
+                }
+            }
         } else {
             Button(onClick = actions::startServer, shapes = ButtonDefaults.shapes(), modifier = big, enabled = ui.startEnabled) {
                 Text(ui.startLabel, style = MaterialTheme.typography.titleLargeEmphasized)
