@@ -317,7 +317,7 @@ private fun BarItem(icon: Int, label: String, selected: Boolean, modifier: Modif
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val tight = width < Dimens.tightBar * fontScale
     Row(
-        modifier.height(barSize.item).padding(horizontal = if (tight) Dimens.s else barSize.pad),
+        modifier.height(barSize.item).padding(horizontal = if (tight) Dimens.xs else barSize.pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedVisibility(
@@ -327,9 +327,14 @@ private fun BarItem(icon: Int, label: String, selected: Boolean, modifier: Modif
         ) {
             Icon(painterResource(icon), contentDescription = null, Modifier.padding(end = Dimens.s).size(barSize.icon))
         }
-        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        // The labels grow with the phone's text size only so far: four of them have to share one row
+        val style = MaterialTheme.typography.titleSmall
+        val shrink = (MAX_BAR_TEXT_SCALE / fontScale).coerceAtMost(1f)
+        Text(label, style = style.copy(fontSize = style.fontSize * shrink), maxLines = 1)
     }
 }
+
+private const val MAX_BAR_TEXT_SCALE = 1.15f
 
 /** At the side the icon stands over its label, and every destination keeps its icon. */
 @Composable
