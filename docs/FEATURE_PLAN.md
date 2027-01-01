@@ -198,6 +198,10 @@ asks for the phone lock (permissions, API keys, the web client switch), and non-
 1.18.0: browse, identify, refresh and delete items; per-library languages and sources. On the S23: search, identify,
 refresh, the delete warning (cancelled) and reordering a source. Not tried: confirming a delete, which asks for the phone lock.
 
+1.19.0: plugin catalog and repositories, networking, task schedules and server logs. On the S23: all four pages load, a log
+opens at its end, and a schedule was added. Publishing an address and removing a schedule ask for the phone lock and
+were not completed; installing a plugin and switching remote access were not tried.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory
