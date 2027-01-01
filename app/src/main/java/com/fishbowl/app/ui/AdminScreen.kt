@@ -79,9 +79,8 @@ object AdminViews {
 
 @Composable
 private fun AdminScreen(ui: AdminUi, actions: AdminActions, modifier: Modifier = Modifier) {
-    // From the dashboard, back leaves the screen, which Android does itself and can preview
-    val back = Back(AdminPage.DASHBOARD) { actions.openPage(AdminPage.DASHBOARD) }
-        .takeIf { ui.page != AdminPage.DASHBOARD }
+    // From the tab it was opened at, back leaves the screen, which Android does itself and can preview
+    val back = Back(ui.start) { actions.openPage(ui.start) }.takeIf { ui.page != ui.start }
     Surface(modifier.fillMaxSize()) {
         Box {
             if (ui.stage != AdminStage.READY) {
@@ -230,7 +229,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
             val waiting = !ui.unread
             ServerState(ui)
             ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
-            Glance(ui, waiting)
+            Glance(ui, actions, waiting)
 
             Heading("Tasks")
             val jobs = ui.jobs
@@ -259,10 +258,6 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
         movableContentOf {
             val waiting = !ui.unread
             PosterSection(ui.posters, openable = !ui.webClientOff)
-            ui.seen?.takeIf { it.isNotEmpty() }?.let { seen ->
-                Heading("Users")
-                Group { seen.forEach { SettingRow(it.name, "Last active ${it.time}") } }
-            }
             val log = ui.log
             if (log == null) {
                 Heading("Activity")
@@ -323,13 +318,20 @@ private fun ChartPlaceholder(waiting: Boolean, title: String, modifier: Modifier
 }
 
 @Composable
-private fun Glance(ui: AdminUi, waiting: Boolean, modifier: Modifier = Modifier) {
+private fun Glance(ui: AdminUi, actions: AdminActions, waiting: Boolean, modifier: Modifier = Modifier) {
     val counts = ui.counts
     val jobs = ui.jobs
     val disks = ui.disks
     val seen = ui.seen
     if (counts != null && jobs != null && disks != null && seen != null) {
-        VitalsSection(glance(counts, jobs, disks, seen), modifier, title = "At a glance")
+        // The two that have a tab of their own lead to it
+        VitalsSection(glance(counts, jobs, disks, seen), modifier, title = "At a glance") { card ->
+            when (card.id) {
+                "streams" -> ({ actions.openPage(AdminPage.LIBRARIES) })
+                "users" -> ({ actions.openPage(AdminPage.USERS) })
+                else -> null
+            }
+        }
     } else if (waiting) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
             Heading("At a glance")
@@ -703,6 +705,7 @@ private fun QuickConnectCard(on: Boolean, users: List<UserRow>, actions: AdminAc
                 users.forEach {
                     FilledTonalButton(onClick = { actions.quickConnect(it.id) }) { Text("Sign in as ${it.name}") }
                 }
+                TextButton(onClick = { actions.setQuickConnect(false) }) { Text("Turn off") }
             }
         } else {
             Muted("It is off on this server.")

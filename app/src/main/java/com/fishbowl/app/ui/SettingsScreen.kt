@@ -166,23 +166,20 @@ private fun ColumnScope.Root(
             }
         }
     }
-    val everyday = remember(actions) {
+    val everyday = remember {
         movableContentOf {
-            Group {
-                NavRow(Icons.Filled.Home, "Your server", "Dashboard, libraries and users", onClick = actions::openServerAdmin)
-            }
             Group {
                 PageRow(Icons.Filled.Settings, SettingsPage.GENERAL, "Start-up, look, Quick Settings tile", open)
                 PageRow(Icons.Filled.Notifications, SettingsPage.KEEP, "Permissions, alerts, heat and power", open)
                 PageRow(Icons.Filled.PlayArrow, SettingsPage.PLAYBACK, "Video chip and codecs", open)
-                PageRow(Icons.Filled.Home, SettingsPage.LIBRARY, "Drives, importer, cache, backup", open)
+                PageRow(Icons.Filled.Home, SettingsPage.LIBRARY, "Drives, cache, importer, backup", open)
             }
         }
     }
     val rest = remember(ui) {
         movableContentOf {
             Group {
-                PageRow(Icons.Filled.Lock, SettingsPage.ACCOUNTS, "Passwords and Tailscale", open)
+                PageRow(Icons.Filled.Lock, SettingsPage.ACCOUNTS, "Forgotten passwords and Tailscale", open)
                 PageRow(Icons.Filled.Info, SettingsPage.UPDATES, "Version ${ui.appVersion}", open)
                 PageRow(Icons.Filled.Build, SettingsPage.ADVANCED, "Memory, diagnostics, reset", open)
             }
@@ -448,13 +445,6 @@ private fun Library(ui: SettingsUi, actions: SettingsActions) {
     }
     StorageCard(ui, actions)
     ui.drives.forEach { DriveCard(it, ui.syncing, actions) }
-    Group {
-        NavRow(null, "Media drives and storage", "Folders Jellyfin reads, internal and USB", actions::openMediaStorage)
-    }
-    Heading("Jellyfin plugins")
-    Group {
-        NavRow(null, "Plugin starter pack", "Playback Reporting and Intro Skipper, only the ones you tick", actions::choosePlugins)
-    }
     Heading("Movie importer")
     Group {
         NavRow(null, "Open movie importer", "Sort downloaded videos into Jellyfin's movie folders", actions::openMovieImporter)
@@ -487,12 +477,13 @@ private fun Library(ui: SettingsUi, actions: SettingsActions) {
 @Composable
 private fun Accounts(ui: SettingsUi, actions: SettingsActions) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Heading("Jellyfin accounts", Modifier.weight(1f))
+        Heading("Forgotten passwords", Modifier.weight(1f))
         TextButton(onClick = actions::refreshAccounts) { Text("Refresh") }
     }
+    Secondary("Change a password here without signing in. Users and their access are managed under Your server, on Home.")
     val accounts = ui.accounts
     if (accounts != null && accounts.isEmpty()) {
-        Secondary("No Jellyfin accounts yet. Set up your server first, under Your server.")
+        Secondary("No Jellyfin accounts yet. Set up your server first, from Your server on Home.")
     }
     accounts?.forEach { account ->
         SectionCard {

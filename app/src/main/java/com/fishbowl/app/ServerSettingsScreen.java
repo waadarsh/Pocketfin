@@ -10,7 +10,6 @@ import android.widget.Toast;
 import com.fishbowl.app.ui.ApiKeyRow;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.FieldBlock;
-import com.fishbowl.app.ui.PluginRow;
 import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.ServerInfoRow;
 import com.fishbowl.app.ui.Tone;
@@ -57,28 +56,20 @@ final class ServerSettingsScreen {
         JSONObject config = new JSONObject(api.get("/System/Configuration"));
         readLists(api);
         List<ServerSettings.ApiKey> keys = ServerSettings.apiKeys(new JSONObject(api.get("/Auth/Keys")));
-        List<ServerSettings.Plugin> plugins = ServerSettings.plugins(new JSONArray(api.get("/Plugins")));
 
         ServerInfoRow info = new ServerInfoRow(config.optString("ServerName"),
                 ServerSettings.nameOf(languages, config.optString("PreferredMetadataLanguage")),
                 ServerSettings.nameOf(countries, config.optString("MetadataCountryCode")),
-                config.optBoolean("QuickConnectAvailable"),
                 WebClient.isOn(activity));
         List<ApiKeyRow> keyRows = new ArrayList<>();
         Instant now = Instant.now();
         for (ServerSettings.ApiKey key : keys) {
             keyRows.add(new ApiKeyRow(key.token, key.app, ServerData.ago(key.created, now), key.token.equals(ownKey)));
         }
-        List<PluginRow> pluginRows = new ArrayList<>();
-        for (ServerSettings.Plugin plugin : plugins) {
-            pluginRows.add(new PluginRow(plugin.id, plugin.version, plugin.name, plugin.status,
-                    plugin.disabled(), plugin.canUninstall));
-        }
         activity.onUi(() -> {
             configuration = config;
             activity.ui.setServer(info);
             activity.ui.setApiKeys(keyRows);
-            activity.ui.setPlugins(pluginRows);
         });
     }
 
@@ -143,8 +134,7 @@ final class ServerSettingsScreen {
         activity.ui.setWebClientOff(!on);
         ServerInfoRow now = activity.ui.getServer();
         if (now != null) {
-            activity.ui.setServer(new ServerInfoRow(now.getName(), now.getLanguage(), now.getCountry(),
-                    now.getQuickConnect(), on));
+            activity.ui.setServer(new ServerInfoRow(now.getName(), now.getLanguage(), now.getCountry(), on));
         }
         Toast.makeText(activity, "Restart the server from Home to apply", Toast.LENGTH_LONG).show();
     }
@@ -256,19 +246,6 @@ final class ServerSettingsScreen {
     void revokeApiKey(String token) {
         activity.confirm("Revoke this key?", "The program that uses it loses access to the server at once.",
                 "Revoke", () -> activity.change(api -> api.send(ServerSettings.revokeKey(token))));
-    }
-
-    // Plugins
-
-    void setPluginEnabled(PluginRow plugin, boolean on) {
-        activity.change(api -> api.send(ServerSettings.enablePlugin(plugin.getId(), plugin.getVersion(), on)));
-    }
-
-    void uninstallPlugin(PluginRow plugin) {
-        activity.confirm("Uninstall " + plugin.getName() + "?",
-                "It goes from the server when the server next restarts.", "Uninstall",
-                () -> activity.change(api -> api.send(
-                        ServerSettings.uninstallPlugin(plugin.getId(), plugin.getVersion()))));
     }
 
     // Permissions

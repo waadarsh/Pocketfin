@@ -1,5 +1,6 @@
 package com.fishbowl.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -11,6 +12,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.fishbowl.app.services.ApiKeyRedactor;
 import com.fishbowl.app.ui.AddressRow;
+import com.fishbowl.app.ui.AdminPage;
+import com.fishbowl.app.ui.PluginRow;
 import com.fishbowl.app.ui.ButtonKind;
 import com.fishbowl.app.ui.CatalogRow;
 import com.fishbowl.app.ui.ExtrasActions;
@@ -97,7 +100,7 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
         worker.execute(() -> {
             String key = AdminKey.load(this);
             if (key == null) {
-                onUi(this::finish);
+                onUi(this::signInAgain);
                 return;
             }
             try {
@@ -105,7 +108,7 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
             } catch (ServerApi.Refused e) {
                 if (e.code == 401) {
                     AdminKey.clear(this);
-                    onUi(this::finish);
+                    onUi(this::signInAgain);
                 } else {
                     onUi(() -> failed.say(e.getMessage()));
                 }
@@ -113,6 +116,13 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
                 onUi(() -> failed.say(e.getMessage()));
             }
         });
+    }
+
+    /** "Your server" asks for the sign-in; it is not always underneath, as Home opens these pages too. */
+    private void signInAgain() {
+        startActivity(ServerAdminActivity.open(this, AdminPage.SERVER)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
     }
 
     private void load() {
@@ -189,6 +199,16 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
 
         boolean restart = new JSONObject(api.get("/System/Info")).optBoolean("HasPendingRestart");
         List<ServerSettings.Plugin> installed = ServerSettings.plugins(new JSONArray(api.get("/Plugins")));
+        List<PluginRow> plugins = new ArrayList<>();
+        for (ServerSettings.Plugin plugin : installed) {
+            plugins.add(new PluginRow(plugin.id, plugin.version, plugin.name, plugin.status,
+                    plugin.disabled(), plugin.canUninstall));
+        }
+        // Shown before the catalog is asked for, which the server fetches from the internet
+        onUi(() -> {
+            ui.setRestartNeeded(restart);
+            ui.setInstalled(plugins);
+        });
         List<ServerPackages.Package> found = ServerPackages.catalog(new JSONArray(api.get("/Packages")));
         List<CatalogRow> rows = new ArrayList<>();
         for (ServerPackages.Package offered : found) {
@@ -200,7 +220,6 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
         }
         onUi(() -> {
             packages = found;
-            ui.setRestartNeeded(restart);
             ui.setCatalog(rows);
         });
     }
@@ -249,6 +268,56 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
             onUi(() -> {
                 ui.setBusy(null);
                 notice(wanted.name + " installed", "Restart the server from Home to load it.");
+                load();
+            });
+        }, message -> {
+            ui.setBusy(null);
+            notice("Not installed", message);
+        });
+    }
+
+    @Override
+    public void setPluginEnabled(PluginRow plugin, boolean on) {
+        change((api, key) -> api.send(ServerSettings.enablePlugin(plugin.getId(), plugin.getVersion(), on)));
+    }
+
+    @Override
+    public void uninstallPlugin(PluginRow plugin) {
+        confirm("Uninstall " + plugin.getName() + "?",
+                "It goes from the server when the server next restarts.", "Uninstall",
+                () -> change((api, key) -> api.send(
+                        ServerSettings.uninstallPlugin(plugin.getId(), plugin.getVersion()))));
+    }
+
+    @Override
+    public void showStarterPack() {
+        PocketfinDialog d = new PocketfinDialog(this).title("Plugin starter pack")
+                .subtitle("Jellyfin downloads what you tick, over the internet. Restart the server afterwards.");
+        boolean[] ticked = new boolean[PluginStarter.PACK.length];
+        for (int i = 0; i < PluginStarter.PACK.length; i++) {
+            final int index = i;
+            d.toggle(PluginStarter.PACK[i].name, PluginStarter.PACK[i].detail, false, on -> ticked[index] = on);
+        }
+        d.button("Close");
+        d.button("Install", ButtonKind.PRIMARY, () -> {
+            boolean[] chosen = ticked.clone();
+            boolean any = false;
+            for (boolean one : chosen) any |= one;
+            if (any) AppLock.confirm(this, "Install plugins", () -> installPack(chosen));
+        });
+        d.show();
+    }
+
+    private void installPack(boolean[] chosen) {
+        if (ui.getBusy() != null) return;
+        ui.setBusy("Asking Jellyfin…");
+        withKey((api, key) -> {
+            api.patient();
+            String report = PluginStarter.install(
+                    (method, path, body) -> api.send(new ServerApi.Request(method, path, body)), chosen);
+            onUi(() -> {
+                ui.setBusy(null);
+                notice("Starter pack", report);
                 load();
             });
         }, message -> {

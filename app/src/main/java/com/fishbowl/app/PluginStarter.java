@@ -1,6 +1,5 @@
 package com.fishbowl.app;
 
-import android.content.Context;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -69,27 +68,31 @@ final class PluginStarter {
         return path + "?repositoryUrl=" + URLEncoder.encode(plugin.repositoryUrl, "UTF-8");
     }
 
+    /** A signed-in call to the server, or a stand-in for it in a test. */
+    interface Server {
+        String call(String method, String path, String body) throws IOException;
+    }
+
     /** One line for each ticked plugin saying what happened. */
-    static String install(Context context, boolean[] ticked) {
-        JellyfinTasks server = new JellyfinTasks();
+    static String install(Server server, boolean[] ticked) {
         StringBuilder report = new StringBuilder();
         for (int i = 0; i < PACK.length; i++) {
             if (!ticked[i]) continue;
             Plugin plugin = PACK[i];
             String line;
             try {
-                if (isInstalled(new JSONArray(server.call(context, "GET", "/Plugins", null)), plugin.name)) {
+                if (isInstalled(new JSONArray(server.call("GET", "/Plugins", null)), plugin.name)) {
                     line = "already installed";
                 } else {
                     if (plugin.repositoryUrl != null) {
                         JSONArray repositories = withRepository(
-                                new JSONArray(server.call(context, "GET", "/Repositories", null)),
+                                new JSONArray(server.call("GET", "/Repositories", null)),
                                 plugin.repositoryName, plugin.repositoryUrl);
                         if (repositories != null) {
-                            server.call(context, "POST", "/Repositories", repositories.toString());
+                            server.call("POST", "/Repositories", repositories.toString());
                         }
                     }
-                    server.call(context, "POST", installPath(plugin), null);
+                    server.call("POST", installPath(plugin), null);
                     line = "installing. Restart the server in a minute to load it.";
                 }
             } catch (IOException | JSONException e) {

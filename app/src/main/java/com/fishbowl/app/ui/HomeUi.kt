@@ -24,6 +24,21 @@ data class ErrorReport(
 
 data class PasswordReset(val user: String, val pin: String, val expires: String)
 
+/**
+ * The places of the server console that Home leads to: a tab of the server screens, or, with
+ * [extra], a page that has a screen of its own.
+ */
+enum class ConsolePlace(val label: String, val page: AdminPage, val extra: ExtrasPage? = null) {
+    DASHBOARD("Dashboard", AdminPage.DASHBOARD),
+    LIBRARIES("Libraries", AdminPage.LIBRARIES),
+    USERS("Users", AdminPage.USERS),
+    SERVER("Server", AdminPage.SERVER),
+    PLUGINS("Plugins", AdminPage.SERVER, ExtrasPage.CATALOG),
+    NETWORK("Network", AdminPage.SERVER, ExtrasPage.NETWORK),
+    SCHEDULES("Schedules", AdminPage.SERVER, ExtrasPage.SCHEDULES),
+    LOGS("Log files", AdminPage.SERVER, ExtrasPage.LOGS),
+}
+
 /** What the Home screen shows. The activity owns the server logic and writes the results here. */
 class HomeUi {
     var dark by mutableStateOf(true)
@@ -69,6 +84,7 @@ data class Temperatures(val minutesAgo: List<Float>, val celsius: List<Float>, v
 interface HomeActions {
     fun selectTab(tab: Int)
     fun openJellyfin()
+    fun openConsole(place: ConsolePlace)
     fun startServer()
     fun restartServer()
     fun stopServer()

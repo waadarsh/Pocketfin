@@ -102,7 +102,6 @@ interface SettingsActions {
     fun setStartOnBoot(on: Boolean)
     fun addQuickSettingsTile()
 
-    fun openServerAdmin()
     fun openMediaStorage()
     fun clearCache()
     fun showDatabaseBreakdown()
@@ -144,7 +143,6 @@ interface SettingsActions {
     fun resetJellyfin()
 
     fun openMovieImporter()
-    fun choosePlugins()
     fun setDetectDownloads(on: Boolean)
     fun setKeepScreenOn(on: Boolean)
     fun editTmdbKey()
@@ -167,8 +165,8 @@ enum class SettingsPage(val title: String) {
     GENERAL("General"),
     KEEP("Keep it running"),
     PLAYBACK("Playback"),
-    LIBRARY("Library and storage"),
-    ACCOUNTS("Accounts and remote access"),
+    LIBRARY("Storage and backup"),
+    ACCOUNTS("Passwords and remote access"),
     UPDATES("Updates and about"),
     ADVANCED("Advanced"),
 }

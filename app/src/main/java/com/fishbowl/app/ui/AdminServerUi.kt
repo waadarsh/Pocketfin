@@ -5,7 +5,6 @@ data class ServerInfoRow(
     val name: String,
     val language: String,
     val country: String,
-    val quickConnect: Boolean,
     /** Whether the server is to serve Jellyfin's web client from its next start. */
     val webClient: Boolean,
 )
@@ -31,6 +30,4 @@ interface AdminServerActions {
     fun newApiKey()
     fun copyApiKey(token: String)
     fun revokeApiKey(token: String)
-    fun setPluginEnabled(plugin: PluginRow, on: Boolean)
-    fun uninstallPlugin(plugin: PluginRow)
 }

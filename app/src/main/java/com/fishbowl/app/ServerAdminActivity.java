@@ -1,5 +1,6 @@
 package com.fishbowl.app;
 
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -30,7 +31,6 @@ import com.fishbowl.app.ui.JobRow;
 import com.fishbowl.app.ui.LibraryRow;
 import com.fishbowl.app.ui.LogRow;
 import com.fishbowl.app.ui.PlayingRow;
-import com.fishbowl.app.ui.PluginRow;
 import com.fishbowl.app.ui.PocketfinDialog;
 import com.fishbowl.app.ui.PocketfinDialogKt;
 import com.fishbowl.app.ui.SeenRow;
@@ -75,6 +75,12 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
             {"EnableTrickplayImageExtraction", "Seek preview images", "Heavy work for the phone"},
     };
     private static final long TICK_MS = 5000;
+    private static final String EXTRA_PAGE = "page";
+
+    /** Opens these screens at a tab, from which back leaves them. */
+    public static Intent open(Context context, AdminPage page) {
+        return new Intent(context, ServerAdminActivity.class).putExtra(EXTRA_PAGE, page.name());
+    }
 
     final AdminUi ui = new AdminUi();
     private final ServerSettingsScreen settings = new ServerSettingsScreen(this);
@@ -131,7 +137,10 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null && state.getBundle("picking") != null) picking = state.getBundle("picking");
-        if (state != null) ui.setPage(AdminPage.valueOf(state.getString("page", AdminPage.DASHBOARD.name())));
+        String asked = getIntent().getStringExtra(EXTRA_PAGE);
+        if (asked != null) ui.setStart(AdminPage.valueOf(asked));
+        ui.setPage(state == null ? ui.getStart()
+                : AdminPage.valueOf(state.getString("page", ui.getStart().name())));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(!PocketfinDialogKt.systemIsDark());
@@ -740,16 +749,6 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     @Override
     public void revokeApiKey(String token) {
         settings.revokeApiKey(token);
-    }
-
-    @Override
-    public void setPluginEnabled(PluginRow plugin, boolean on) {
-        settings.setPluginEnabled(plugin, on);
-    }
-
-    @Override
-    public void uninstallPlugin(PluginRow plugin) {
-        settings.uninstallPlugin(plugin);
     }
 
     @Override

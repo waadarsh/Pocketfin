@@ -48,6 +48,8 @@ internal object Dimens {
     val railGlyph = 32.dp
     /** The narrowest a vitals tile, a headline number and a card with rows of its own may get. */
     val tileMin = 150.dp
+    /** The narrowest a console tile on Home may get: four across on a phone held upright. */
+    val shortcutMin = 76.dp
     /** How wide Home's readings are beside its controls, as a share of them. */
     const val readingsShare = 1.25f
     val statMin = 140.dp

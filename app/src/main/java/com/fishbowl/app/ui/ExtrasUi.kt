@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 
 /** The pages reached from the Server page, each in [com.fishbowl.app.ServerExtrasActivity]. */
 enum class ExtrasPage(val title: String, val detail: String) {
-    CATALOG("Plugin catalog", "Install plugins and manage repositories"),
+    CATALOG("Plugins", "Installed plugins, the catalog and repositories"),
     NETWORK("Networking", "Remote access and published addresses"),
     SCHEDULES("Task schedules", "When the server's tasks run by themselves"),
     LOGS("Server logs", "Read the server's log files"),
@@ -29,6 +29,7 @@ data class LogText(val name: String, val lines: List<String>, val cut: Boolean)
 
 /** What these pages show. Null until the server has answered. */
 class ExtrasUi(val page: ExtrasPage) {
+    var installed by mutableStateOf<List<PluginRow>?>(null)
     var catalog by mutableStateOf<List<CatalogRow>?>(null)
     var repositories by mutableStateOf<List<RepositoryRow>?>(null)
     var restartNeeded by mutableStateOf(false)
@@ -46,6 +47,9 @@ interface ExtrasActions {
     fun close()
     fun retry()
     fun showPackage(id: String)
+    fun showStarterPack()
+    fun setPluginEnabled(plugin: PluginRow, on: Boolean)
+    fun uninstallPlugin(plugin: PluginRow)
     fun addRepository()
     fun removeRepository(repository: RepositoryRow)
     fun setRemoteAccess(on: Boolean)

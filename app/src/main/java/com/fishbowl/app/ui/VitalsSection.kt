@@ -1,5 +1,7 @@
 package com.fishbowl.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +34,13 @@ import kotlin.math.roundToInt
 
 /** Phone and server vitals as a grid of tonal cards, as many across as fit. Hidden until the first reading. */
 @Composable
-internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier, title: String = "Vitals") {
+internal fun VitalsSection(
+    cards: List<VitalCard>,
+    modifier: Modifier = Modifier,
+    title: String = "Vitals",
+    /** What tapping a plain tile does, or null for a tile that only shows a reading. */
+    open: (VitalCard) -> (() -> Unit)? = { null },
+) {
     if (cards.isEmpty()) return
     Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         Text(
@@ -45,7 +53,12 @@ internal fun VitalsSection(cards: List<VitalCard>, modifier: Modifier = Modifier
         val (charted, plain) = cards.filter { it.live == null }.partition {
             (it.full != null && it.trend.size > 2) || (it.traffic?.down?.size ?: 0) > 2
         }
-        CardGrid(Dimens.tileMin) { plain.forEach { VitalTile(it) } }
+        CardGrid(Dimens.tileMin) {
+            plain.forEach { card ->
+                val tap = open(card)
+                VitalTile(card, if (tap == null) Modifier else Modifier.clip(MaterialTheme.shapes.extraLarge).clickable(onClick = tap))
+            }
+        }
         if (charted.isNotEmpty()) {
             CardGrid(Dimens.cardMin) { charted.forEach { if (it.traffic != null) TrafficCard(it) else TrendCard(it) } }
         }

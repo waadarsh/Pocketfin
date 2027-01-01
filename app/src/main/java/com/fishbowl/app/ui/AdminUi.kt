@@ -58,6 +58,8 @@ data class UserRow(val id: String, val name: String, val detail: String, val can
 class AdminUi {
     var stage by mutableStateOf(AdminStage.LOADING)
     var page by mutableStateOf(AdminPage.DASHBOARD)
+    /** The tab the screens were opened at; back returns to it and then leaves. */
+    var start by mutableStateOf(AdminPage.DASHBOARD)
 
     // Null until the server has been asked, so that a placeholder shows and not "none"
     var playing by mutableStateOf<List<PlayingRow>?>(null)
@@ -86,7 +88,6 @@ class AdminUi {
     var formats by mutableStateOf<FormatsChart?>(null)
     var server by mutableStateOf<ServerInfoRow?>(null)
     var apiKeys by mutableStateOf<List<ApiKeyRow>?>(null)
-    var plugins by mutableStateOf<List<PluginRow>?>(null)
 }
 
 interface AdminActions : AdminServerActions, AdminItemActions {

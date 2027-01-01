@@ -100,6 +100,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import com.fishbowl.app.R
@@ -384,6 +390,7 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             if (ui.batteryPrompt) BatteryCard(actions)
         }
     }
+    val console = remember(actions) { movableContentOf { ConsoleSection(actions::openConsole) } }
     val connect = remember(ui) { movableContentOf { ConnectRow(ui) } }
     val vitals = remember(ui) { movableContentOf { VitalsSection(ui.vitals) } }
     val temperature = remember(ui) {
@@ -397,6 +404,7 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
             first = {
                 header()
                 controls()
+                console()
                 connect()
                 temperature()
             },
@@ -405,10 +413,61 @@ private fun ColumnScope.Dashboard(ui: HomeUi, actions: HomeActions, twoPanes: Bo
     } else {
         header()
         controls()
+        console()
         vitals()
         temperature()
         connect()
     }
+}
+
+/** The way into everything that runs the server: as many across as fit. */
+@Composable
+private fun ConsoleSection(open: (ConsolePlace) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+        Text(
+            "Your server",
+            Modifier.padding(start = Dimens.xs, top = Dimens.s),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        CardGrid(Dimens.shortcutMin) { ConsolePlace.entries.forEach { ConsoleTile(it, open) } }
+    }
+}
+
+@Composable
+private fun ConsoleTile(place: ConsolePlace, open: (ConsolePlace) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = { open(place) },
+        modifier = modifier.semantics { role = Role.Button },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(
+            Modifier.padding(horizontal = Dimens.xs, vertical = Dimens.m),
+            verticalArrangement = Arrangement.spacedBy(Dimens.xs, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                iconOf(place),
+                contentDescription = null,
+                Modifier.size(Dimens.statusGlyph),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(place.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun iconOf(place: ConsolePlace): Painter = when (place) {
+    ConsolePlace.DASHBOARD -> painterResource(R.drawable.ic_activity)
+    ConsolePlace.LIBRARIES -> painterResource(R.drawable.ic_storage)
+    ConsolePlace.USERS -> painterResource(R.drawable.ic_users)
+    ConsolePlace.SERVER -> painterResource(R.drawable.ic_settings)
+    ConsolePlace.PLUGINS -> rememberVectorPainter(Icons.Filled.AddCircle)
+    ConsolePlace.NETWORK -> rememberVectorPainter(Icons.Filled.Share)
+    ConsolePlace.SCHEDULES -> rememberVectorPainter(Icons.Filled.DateRange)
+    ConsolePlace.LOGS -> rememberVectorPainter(Icons.AutoMirrored.Filled.List)
 }
 
 @Composable
@@ -416,7 +475,7 @@ private fun ConnectRow(ui: HomeUi, modifier: Modifier = Modifier) {
     val address = reachable(ui).let { all -> all.firstOrNull { it.label.startsWith("Wi") } ?: all.firstOrNull() }
     Group(modifier) {
         NavRow(
-            Icons.Filled.Share, "Connect another device", address?.value ?: "Addresses and account",
+            Icons.Filled.Phone, "Connect another device", address?.value ?: "Addresses and account",
             onClick = { ui.connectOpen = true },
         )
     }

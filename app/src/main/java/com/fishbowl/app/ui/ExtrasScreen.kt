@@ -18,6 +18,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -102,6 +111,37 @@ private fun Title(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun ColumnScope.Installed(plugins: List<PluginRow>, actions: ExtrasActions) {
+    Title("Installed")
+    Group {
+        if (plugins.isEmpty()) SettingRow("No plugins are installed", null)
+        plugins.forEach { plugin ->
+            SettingRow(plugin.name, "${plugin.version} · ${plugin.status}", trailing = { PluginMenu(plugin, actions) })
+        }
+    }
+}
+
+@Composable
+private fun PluginMenu(plugin: PluginRow, actions: ExtrasActions, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More for ${plugin.name}") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(if (plugin.disabled) "Turn on" else "Turn off") }, onClick = {
+                open = false
+                actions.setPluginEnabled(plugin, plugin.disabled)
+            })
+            if (plugin.canUninstall) {
+                DropdownMenuItem(text = { Text("Uninstall") }, onClick = {
+                    open = false
+                    actions.uninstallPlugin(plugin)
+                })
+            }
+        }
+    }
+}
+
+@Composable
 private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
     if (ui.restartNeeded) {
         SectionCard { Text("The server needs a restart to finish a change. Restart it from Home.") }
@@ -110,6 +150,8 @@ private fun ColumnScope.Catalog(ui: ExtrasUi, actions: ExtrasActions) {
         "An installed plugin loads only after the server is restarted. A plugin runs code on the server " +
             "with everything the server can reach; third-party ones are not checked by Jellyfin.",
     )
+    ui.installed?.let { Installed(it, actions) }
+    FilledTonalButton(onClick = actions::showStarterPack, Modifier.fillMaxWidth()) { Text("Starter pack…") }
     ui.repositories?.let { repositories ->
         Title("Repositories")
         Group {
@@ -161,7 +203,7 @@ private fun ColumnScope.Network(network: NetworkRow, actions: ExtrasActions) {
     Group {
         SettingRow(
             "Remote access",
-            "Off: only devices on the home network can connect",
+            "When off, only devices on the home network can connect",
             trailing = { Switch(checked = network.remoteAccess, onCheckedChange = actions::setRemoteAccess) },
         )
     }

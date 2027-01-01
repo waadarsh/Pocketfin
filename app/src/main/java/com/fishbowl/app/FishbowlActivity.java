@@ -1071,8 +1071,12 @@ public final class FishbowlActivity extends AppCompatActivity
     }
 
     @Override
-    public void openServerAdmin() {
-        startActivity(new Intent(this, ServerAdminActivity.class));
+    public void openConsole(com.fishbowl.app.ui.ConsolePlace place) {
+        com.fishbowl.app.ui.ExtrasPage extra = place.getExtra();
+        // A page of its own needs the key; without one the server screens ask for the sign-in first
+        startActivity(extra != null && AdminKey.load(this) != null
+                ? new Intent(this, ServerExtrasActivity.class).putExtra(ServerExtrasActivity.PAGE, extra.name())
+                : ServerAdminActivity.open(this, place.getPage()));
     }
 
     @Override
@@ -1186,7 +1190,7 @@ public final class FishbowlActivity extends AppCompatActivity
     public void openPasswordResetPage() {
         // With no web client there is no reset page; the Users page sets a new password without a PIN
         if (!WebClient.isOn(this)) {
-            openServerAdmin();
+            openConsole(com.fishbowl.app.ui.ConsolePlace.USERS);
             return;
         }
         String resetUrl = "http://127.0.0.1:8096/web/index.html#!/forgotpasswordpin.html";
@@ -2077,41 +2081,6 @@ public final class FishbowlActivity extends AppCompatActivity
                 Toast.makeText(this, ok ? "Storage buffers synced safely! Safe to unmount when idle." : "Storage sync completed.", Toast.LENGTH_SHORT).show();
             });
         }).start();
-    }
-
-    // -- Plugin starter pack -----------------------------------------------------
-
-    @Override
-    public void choosePlugins() {
-        PocketfinDialog d = new PocketfinDialog(this).title("Plugin starter pack")
-                .subtitle("Jellyfin downloads what you tick, over the internet. Restart the server afterwards.");
-        boolean[] ticked = new boolean[PluginStarter.PACK.length];
-        for (int i = 0; i < PluginStarter.PACK.length; i++) {
-            final int index = i;
-            d.toggle(PluginStarter.PACK[i].name, PluginStarter.PACK[i].detail, false, on -> ticked[index] = on);
-        }
-        com.fishbowl.app.ui.TextBlock result = d.text("");
-        result.setVisible(false);
-        d.action("Install what is ticked", com.fishbowl.app.ui.ButtonKind.PRIMARY, () -> {
-            boolean[] chosen = ticked.clone();
-            result.setVisible(true);
-            result.setText("Asking Jellyfin...");
-            new Thread(() -> {
-                boolean signedIn = JellyfinTasks.signInUser(
-                        JellyfinAccountManager.getRegisteredUsers(this)) != null;
-                String report = signedIn ? PluginStarter.install(getApplicationContext(), chosen) : null;
-                runOnUiThread(() -> {
-                    if (report != null) {
-                        result.setText(report);
-                        return;
-                    }
-                    d.dismiss();
-                    addAdminPassword();
-                });
-            }, "PluginStarterThread").start();
-        });
-        d.button("Close");
-        d.show();
     }
 
     @Override
@@ -3145,7 +3114,7 @@ public final class FishbowlActivity extends AppCompatActivity
         PocketfinDialog d = new PocketfinDialog(this).title("Restored").cancelable(false);
         d.text("Settings files: " + prefsCount + "\nServer files: " + configsCount + "\n\n"
                 + "Close Pocketfin and open it again, then start the server. If a library folder is not on "
-                + "this phone, Settings, Library and storage lists it.");
+                + "this phone, Settings, Storage and backup lists it.");
         d.button("Close Pocketfin", ButtonKind.PRIMARY, () -> {
             finishAffinity();
             // Its saved settings are still in memory and would overwrite the restored files
