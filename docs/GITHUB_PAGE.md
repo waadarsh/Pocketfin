@@ -72,7 +72,7 @@ Once, for 2.0.0, in this order:
    dashboard, Libraries during a scan, the Server page, and one landscape view. Use test media and hide
    addresses and account names.
 3. Add them to the README, between the introduction and "Features". The files in `docs/screenshots` show the
-   old interface inherited from Fishbowl, so do not use them.
+   old interface, so do not use them.
 4. After the owner agrees, apply the About settings above with the `gh repo edit` command.
 5. Open the repository page and check the description, website, topics, screenshots and all the badges.
    The two version badges show an error until step 1 is done.
