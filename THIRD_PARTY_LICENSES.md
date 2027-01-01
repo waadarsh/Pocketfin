@@ -142,5 +142,5 @@ Pocketfin is an open-source Android hosting environment designed exclusively for
 ## 6. AI-Assisted Development Disclosure
 
 In accordance with open-source development transparency standards:
-- Pocketfin is developed with the help of AI tools, as was the Fishbowl code it started from.
+- Pocketfin is developed with the help of AI tools.
 - All AI-assisted contributions undergo human review, static code analysis, automated unit testing, and empirical verification on physical Android hardware before deployment.
