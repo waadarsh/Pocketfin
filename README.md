@@ -16,8 +16,8 @@
   <a href="https://github.com/waadarsh/Pocketfin/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/waadarsh/Pocketfin/build.yml?branch=main&style=flat-square&label=build" alt="Build status" /></a>
   <a href="https://github.com/waadarsh/Pocketfin/commits/main"><img src="https://img.shields.io/github/last-commit/waadarsh/Pocketfin/main?style=flat-square" alt="Last commit" /></a>
   <br>
-  <a href="https://jellyfin.org"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwaadarsh%2FPocketfin%2Fmain%2Fruntime%2Fversions.json&query=%24.shipped.jellyfin&label=Jellyfin&color=9B59B6&style=flat-square&logo=jellyfin&logoColor=white" alt="Bundled Jellyfin version" /></a>
-  <a href="https://github.com/jellyfin/jellyfin-ffmpeg"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwaadarsh%2FPocketfin%2Fmain%2Fruntime%2Fversions.json&query=%24.shipped.ffmpeg&label=FFmpeg&color=007808&style=flat-square&logo=ffmpeg&logoColor=white" alt="Bundled FFmpeg version" /></a>
+  <a href="https://jellyfin.org"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwaadarsh%2FPocketfin%2Fmain%2Fruntime%2Fruntime.lock&query=%24.jellyfin&label=Jellyfin&color=9B59B6&style=flat-square&logo=jellyfin&logoColor=white" alt="Bundled Jellyfin version" /></a>
+  <a href="https://github.com/jellyfin/jellyfin-ffmpeg"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwaadarsh%2FPocketfin%2Fmain%2Fruntime%2Fruntime.lock&query=%24.ffmpeg&label=FFmpeg&color=007808&style=flat-square&logo=ffmpeg&logoColor=white" alt="Bundled FFmpeg version" /></a>
   <img src="https://img.shields.io/badge/Android-10%2B%20ARM64-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 10 or newer, ARM64" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/waadarsh/Pocketfin?style=flat-square&color=F1C40F" alt="Licence" /></a>
 </p>
@@ -47,21 +47,30 @@ Jackett, Bazarr, Seerr or Transmission.
 
 ### Server
 
-- Start, stop and restart Jellyfin, and open its web page inside the app.
+- Start, stop and restart Jellyfin. **Open Jellyfin**, on Home's status card, opens its web page inside the app.
 - Runs in the background with a notification, and is restarted after a crash or after Android ends it (with a limit that stops crash loops).
 - Optionally starts when you open the app, or after the phone restarts and is unlocked.
-- Home screen widget in three sizes and a Quick Settings tile.
+- Home screen widget in three sizes, whose tall large form also opens the server screens, and a Quick Settings tile.
 - Home shows addresses for other devices, processor, memory, temperature and network figures, and what is being converted.
 
-### Your server, without the web dashboard
+### Your server: administration in the app
 
-Under **Settings, Your server** (sign in once as administrator):
+The round button beside the navigation bar opens **Your server** once the server is running. Sign in once as
+administrator.
 
-- First-time setup of the administrator account.
-- Libraries and folders, added with Android's folder picker.
-- A dashboard with what is playing and why it is converted, tasks, storage, item counts, activity and play charts.
-- Users and their library access, passwords, Quick Connect and signed-in devices.
-- What each device has played and why something was converted.
+- **Setup:** the administrator account, the server's name, language and country, then the first library.
+- **Dashboard:** what is playing and why it is converted, tasks, storage, item counts, activity, play charts and recently added posters.
+- **Libraries:** folders added with Android's folder picker, scans with their progress, details languages and sources, and items you can search, re-match, refresh or delete.
+- **Users:** library access, permissions, passwords, Quick Connect and signed-in devices, including what each has played.
+- **Server:** name, details language and country, API keys, plugins and their repositories, networking, task schedules and log files.
+
+Each plugin's own settings pages, Live TV, branding and parental ratings or access times have no screen here;
+use Jellyfin's web dashboard for those.
+
+The web client stays on by default. You can switch it off under **Your server, Server**, from the next server
+restart. **Open Jellyfin** then disappears, nothing can be watched in a browser or on the server phone, and,
+going by their source code, some Jellyfin apps stop working, among them the official Android, iOS and LG webOS
+apps.
 
 ### Playback and video conversion
 
@@ -81,10 +90,10 @@ Under **Settings, Your server** (sign in once as administrator):
 
 - Health alerts for a stopped server, low storage and long use on battery.
 - Optional heat guard that refuses new video conversions while the phone is hot, and an option to run heavy library tasks only while charging and cool. Both are off by default.
-- Memory profile that limits Jellyfin on phones that report less than about 3.5 GB of memory, or when you choose it.
+- Memory limits on phones that report 4 GB of memory or less, or when you choose them: Jellyfin uses less, one video is converted at a time, HDR is not tone mapped on the processor (a notification says why), and hidden screens give up memory.
 - Fingerprint or PIN before actions that wipe or replace data, if the phone has a screen lock.
 - Activity log, diagnostics and account password reset.
-- Updates inside the app, checked by SHA-256 and signature, as a small patch when you are one version behind.
+- Updates inside the app, checked by SHA-256 and signature, as a small patch when you are one version behind. The update screen shows the notes of every release you skipped.
 
 ### Look
 
@@ -100,15 +109,6 @@ ports on your router itself.
 
 There is no analytics or tracking. The app itself goes online to check GitHub for updates, and to TMDB if you
 add your own API key. Jellyfin fetches posters and details, and installs plugins, as it normally does.
-
-## Coming in 2.0.0
-
-**None of this is in a release yet.** It is being built on development branches and still needs testing on a
-phone before it ships:
-
-- A Server settings page, per-user permissions, a fuller first-time setup and recently added posters on the dashboard. An option to run the server without the web client; the web client stays on by default.
-- Plugin catalogue and repositories, networking settings, task schedules and server logs.
-- Browsing library items, matching and refreshing their details, and library settings.
 
 ## Requirements
 
@@ -135,7 +135,7 @@ Then:
 1. Open Pocketfin, allow **all files access**, and set battery use to **Unrestricted** so the server keeps running.
 2. Wait for the first-time setup to unpack the server.
 3. Tap **Start server**.
-4. Create the administrator account **straight away**, under Settings, Your server, or in Jellyfin's web setup. Until it exists, anyone on your network can create it.
+4. Create the administrator account **straight away**: tap the round button, then **Set up your server**. Jellyfin's web setup works too. Until the account exists, anyone on your network can create it.
 
 From another device, browse to `http://<phone address>:8096`. Do not expose that port directly to the internet.
 
@@ -147,10 +147,11 @@ so run one server at a time.
 ## Limitations
 
 - Tested on two Snapdragon Galaxy phones only. MediaTek, Exynos, Tensor and other chips are untested.
-- Not tested on a phone with 3 or 4 GB of memory. Android can end the server when memory runs short.
+- Not tested on a phone with 3 or 4 GB of memory. The memory limits have no measured saving, and Android can still end the server when memory runs short.
 - Several video conversions at once have not been tested.
 - HDR other than HDR10 (for example Dolby Vision profile 5 or HLG) is not converted by the chip path.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
+- Some administration actions had not been tried on a phone when they were released: user permissions, API keys, the web client switch, first-time setup, deleting an item, installing a plugin, changing network settings and removing a task schedule.
 
 What could be done about these is in [docs/LIMITATIONS_2.0.md](docs/LIMITATIONS_2.0.md).
 

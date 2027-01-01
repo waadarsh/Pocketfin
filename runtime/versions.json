@@ -1,8 +1,4 @@
 {
-  "shipped": {
-    "jellyfin": "12.4.0",
-    "ffmpeg": "8.1.4"
-  },
   "jellyfin": {
     "version": "12.4",
     "sha256": "6a7c08811cabe6cd3f3ea5fc953f4b082f22ad40b7525f6cf44a786a4c7346ef"
