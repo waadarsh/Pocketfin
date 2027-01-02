@@ -41,6 +41,7 @@ final class ServerItemsScreen implements ItemsActions {
     private List<ServerItems.Match> matches = new ArrayList<>();
     /** Which list was asked for last, so that a slow answer to an older one is dropped. */
     private int asked;
+    private ServerSubtitlesScreen subtitles;
 
     ServerItemsScreen(ServerAdminActivity activity, ServerAsk server) {
         this.activity = activity;
@@ -68,6 +69,7 @@ final class ServerItemsScreen implements ItemsActions {
 
     void dismiss() {
         editor.dismiss();
+        if (subtitles != null) subtitles.dismiss();
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
     }
 
@@ -138,7 +140,8 @@ final class ServerItemsScreen implements ItemsActions {
         String children = "Series".equals(item.type) ? "episodes" : "MusicAlbum".equals(item.type) ? "songs" : "";
         return new ItemDetail(item.id, item.title, ServerItems.typeName(item.type), item.path, item.overview,
                 ServerItems.searchKind(item.type) != null,
-                ServerItems.canDelete(item.type, item.path, folders), children);
+                ServerItems.canDelete(item.type, item.path, folders), children,
+                "Movie".equals(item.type) || "Episode".equals(item.type));
     }
 
     @Override
@@ -207,6 +210,16 @@ final class ServerItemsScreen implements ItemsActions {
             ui.setProblem(String.valueOf(e.getMessage()));
         }
         load(0);
+    }
+
+    // Subtitles
+
+    @Override
+    public void subtitles() {
+        ItemDetail item = ui.getItem();
+        if (item == null) return;
+        subtitles = new ServerSubtitlesScreen(activity);
+        subtitles.show(item.getId(), item.getTitle());
     }
 
     // Refresh

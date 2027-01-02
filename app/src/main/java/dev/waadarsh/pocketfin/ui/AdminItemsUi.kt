@@ -24,6 +24,7 @@ data class ItemDetail(
     val canIdentify: Boolean,
     val canDelete: Boolean,
     val children: String,
+    val hasSubtitles: Boolean = false,
 )
 
 data class IdField(val key: String, val label: String, val value: String)
@@ -68,6 +69,7 @@ interface ItemsActions {
     fun find()
     fun apply(index: Int)
     fun delete()
+    fun subtitles()
 }
 
 data class SourceRow(val name: String, val on: Boolean)
