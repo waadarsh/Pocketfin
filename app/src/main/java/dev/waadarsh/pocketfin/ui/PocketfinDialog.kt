@@ -99,6 +99,7 @@ class FieldBlock(val label: String, initial: String) {
     var value by mutableStateOf(initial)
     var visible by mutableStateOf(true)
     var numeric = false
+    var decimal = false
     var secret = false
     var revealed by mutableStateOf(false)
     var onChange: Runnable? = null
@@ -457,6 +458,7 @@ class PocketfinDialog @JvmOverloads constructor(context: Context, private val fu
                         keyboardType = if (block.numeric) KeyboardType.NumberPassword else KeyboardType.Password,
                     )
                     block.numeric -> KeyboardOptions(keyboardType = KeyboardType.Number)
+                    block.decimal -> KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     else -> KeyboardOptions.Default
                 },
                 visualTransformation = if (block.secret && !block.revealed) {

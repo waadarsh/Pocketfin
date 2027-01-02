@@ -91,7 +91,7 @@ class AdminUi {
     var apiKeys by mutableStateOf<List<ApiKeyRow>?>(null)
 }
 
-interface AdminActions : AdminServerActions, AdminItemActions {
+interface AdminActions : AdminServerActions, AdminItemActions, AdminUserActions {
     fun close()
     fun retry()
     fun setUpServer()
