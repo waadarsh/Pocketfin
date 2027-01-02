@@ -32,6 +32,7 @@ final class ServerItemsScreen implements ItemsActions {
     private final ServerAdminActivity activity;
     private final ServerAsk server;
 
+    private final ItemEditScreen editor;
     private ItemsUi ui;
     private ComponentDialog dialog;
     /** The library's folders and types, by its id. */
@@ -44,6 +45,7 @@ final class ServerItemsScreen implements ItemsActions {
     ServerItemsScreen(ServerAdminActivity activity, ServerAsk server) {
         this.activity = activity;
         this.server = server;
+        editor = new ItemEditScreen(activity, server, this::edited, this::dismiss);
     }
 
     void show() {
@@ -65,6 +67,7 @@ final class ServerItemsScreen implements ItemsActions {
     }
 
     void dismiss() {
+        editor.dismiss();
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
     }
 
@@ -183,6 +186,26 @@ final class ServerItemsScreen implements ItemsActions {
     public void showChildren() {
         ui.setParent(ui.getItem());
         ui.setItem(null);
+        load(0);
+    }
+
+    // Edit
+
+    @Override
+    public void edit() {
+        ItemDetail item = ui.getItem();
+        if (item != null) editor.show(item.getId(), item.getTitle());
+    }
+
+    /** Shows the item as it was saved, and reads the list again. */
+    private void edited(JSONObject json) {
+        try {
+            ServerItems.Item item = ServerItems.page(new JSONObject().put("Items", new JSONArray().put(json))).items.get(0);
+            items.put(item.id, item);
+            if (ui.getItem() != null && ui.getItem().getId().equals(item.id)) ui.setItem(detail(item));
+        } catch (JSONException e) {
+            ui.setProblem(String.valueOf(e.getMessage()));
+        }
         load(0);
     }
 
