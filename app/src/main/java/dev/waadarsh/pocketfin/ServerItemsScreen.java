@@ -346,7 +346,7 @@ final class ServerItemsScreen implements ItemsActions {
         ServerItems.Item read = items.get(item.getId());
         ItemsUi shown = ui;
         // Asks for the phone's lock too, where one is set
-        activity.confirm("Delete " + item.getTitle() + "?",
+        activity.confirmLocked("Delete " + item.getTitle() + "?",
                 ServerItems.deleteWarning(read.type, read.title, read.path), "Delete the files", () -> {
                     shown.setProblem("");
                     shown.setBusy(true);

@@ -282,11 +282,21 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         d.show();
     }
 
+    /** Asks "are you sure"; for what can be set up again. */
     void confirm(String title, String text, String button, Runnable action) {
+        ask(title, text, button, action);
+    }
+
+    /** As {@link #confirm}, then the screen lock: for what erases something or lets someone in. */
+    void confirmLocked(String title, String text, String button, Runnable action) {
+        ask(title, text, button, () -> AppLock.confirm(this, title, action));
+    }
+
+    private void ask(String title, String text, String button, Runnable action) {
         PocketfinDialog d = new PocketfinDialog(this).title(title);
         d.text(text);
         d.button("Cancel");
-        d.button(button, ButtonKind.DANGER, () -> AppLock.confirm(this, title, action));
+        d.button(button, ButtonKind.DANGER, action);
         d.show();
     }
 
@@ -962,7 +972,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         d.button("Continue", ButtonKind.PRIMARY, () -> {
             String code = field.getValue().replace(" ", "");
             if (code.isEmpty()) return;
-            confirm("Sign in a device as " + user.name + "?",
+            confirmLocked("Sign in a device as " + user.name + "?",
                     "The device showing " + code + " gets everything " + user.name + " can do, until it signs out.",
                     "Sign it in", () -> authorize(code, id));
         });
@@ -1095,7 +1105,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         if (user.hasPassword) {
             d.action("Remove password", ButtonKind.DANGER, () -> {
                 d.dismiss();
-                confirm("Remove the password?", "Anyone who can reach the server can then sign in as "
+                confirmLocked("Remove the password?", "Anyone who can reach the server can then sign in as "
                         + user.name + ".", "Remove password", () -> changePassword(user, ServerApi::removePassword));
             });
         }
@@ -1129,7 +1139,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     public void deleteUser(String id) {
         ServerData.User user = user(id);
         if (user == null) return;
-        confirm("Delete " + user.name + "?", "Their watch history and settings on the server are deleted. "
+        confirmLocked("Delete " + user.name + "?", "Their watch history and settings on the server are deleted. "
                 + "No media file is touched.", "Delete user", () -> change(api -> {
             api.send(ServerApi.deleteUser(id));
             JellyfinAccountManager.removeKnownPassword(this, user.name);

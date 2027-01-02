@@ -83,9 +83,8 @@ final class ServerUserLimitsScreen {
         if (changed.isEmpty()) return;
         Runnable send = () -> activity.change(api -> api.send(
                 ServerUserLimits.setPolicy(user.id, ServerApi.policy(api, user.id), changed)));
-        // confirm() asks for the app lock itself
         if (warning != null) activity.confirm("Limit an administrator?", warning, "Apply", send);
-        else AppLock.confirm(activity, title, send);
+        else send.run();
     }
 
     // Parental controls

@@ -168,11 +168,12 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
         d.show();
     }
 
+    /** Asks "are you sure"; the screen lock is added where something new gets to run or to connect. */
     private void confirm(String title, String text, String button, Runnable action) {
         PocketfinDialog d = new PocketfinDialog(this).title(title);
         d.text(text);
         d.button("Cancel");
-        d.button(button, ButtonKind.DANGER, () -> AppLock.confirm(this, title, action));
+        d.button(button, ButtonKind.DANGER, action);
         d.show();
     }
 
@@ -259,7 +260,7 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
                         ? "This is a third-party plugin from " + wanted.repositoryName + ". " : "")
                         + "A plugin runs code on your server and can reach everything the server can, "
                         + "including your media and accounts. It loads when the server is restarted.",
-                "Install", () -> install(wanted));
+                "Install", () -> AppLock.confirm(this, "Install " + wanted.name, () -> install(wanted)));
     }
 
     private void install(ServerPackages.Package wanted) {
@@ -386,8 +387,13 @@ public final class ServerExtrasActivity extends AppCompatActivity implements Ext
                         + "over Tailscale or other VPNs whose addresses are not home network ones. These screens "
                         + "keep working.",
                 on ? "Turn on" : "Turn off",
-                () -> change((api, key) -> api.send(
-                        ServerNetwork.setRemoteAccess(api.get(ServerNetwork.PATH), on))));
+                () -> {
+                    Runnable apply = () -> change((api, key) -> api.send(
+                            ServerNetwork.setRemoteAccess(api.get(ServerNetwork.PATH), on)));
+                    // Opening the server to other networks is the one to guard
+                    if (on) AppLock.confirm(this, "Turn remote access on", apply);
+                    else apply.run();
+                });
     }
 
     @Override
