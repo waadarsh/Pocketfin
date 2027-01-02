@@ -219,7 +219,7 @@ private fun ColumnScope.Dashboard(ui: AdminUi, actions: AdminActions, twoPanes: 
             // A part that could not be read keeps no placeholder; the status line says why it is missing
             val waiting = !ui.unread
             ServerState(ui)
-            ui.playing?.let { NowPlaying(it) } ?: Placeholder(waiting, Dimens.skeletonRow)
+            ui.playing?.let { NowPlaying(it, actions) } ?: Placeholder(waiting, Dimens.skeletonRow)
             Glance(ui, actions, waiting)
 
             SectionTitle("Tasks")
@@ -377,7 +377,7 @@ private fun glance(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NowPlaying(playing: List<PlayingRow>, modifier: Modifier = Modifier) {
+private fun NowPlaying(playing: List<PlayingRow>, actions: AdminActions, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier.animateSizeInPlace(), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
         if (playing.isEmpty()) {
@@ -403,6 +403,7 @@ private fun NowPlaying(playing: List<PlayingRow>, modifier: Modifier = Modifier)
                         style = MaterialTheme.typography.bodySmall,
                     )
                     LinearWavyProgressIndicator(progress = { now.progress }, Modifier.fillMaxWidth())
+                    PlayingControls(now, { actions.controlPlaying(now, it) })
                 }
             }
         }

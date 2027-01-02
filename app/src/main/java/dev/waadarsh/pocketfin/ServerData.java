@@ -22,6 +22,10 @@ final class ServerData {
         boolean paused;
         String method;
         String reasons;
+        String sessionId;
+        String deviceName;
+        boolean controllable;
+        boolean takesMessages;
     }
 
     static final class Job {
@@ -128,6 +132,10 @@ final class ServerData {
                 for (int r = 0; list != null && r < list.length(); r++) reasons.add(words(list.getString(r)));
                 now.reasons = String.join(", ", reasons);
             }
+            now.sessionId = text(session, "Id");
+            now.deviceName = text(session, "DeviceName");
+            now.controllable = PlayControl.controllable(session);
+            now.takesMessages = PlayControl.takesMessages(session);
             playing.add(now);
         }
         return playing;

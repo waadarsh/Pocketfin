@@ -14,6 +14,11 @@ data class PlayingRow(
     val progress: Float,
     val method: String,
     val reasons: String,
+    val sessionId: String,
+    val device: String,
+    val paused: Boolean,
+    val controllable: Boolean,
+    val takesMessages: Boolean,
 )
 
 data class JobRow(val id: String, val name: String, val running: Boolean, val progress: Float, val lastResult: String,
@@ -92,6 +97,7 @@ class AdminUi {
 }
 
 interface AdminActions : AdminServerActions, AdminItemActions {
+    fun controlPlaying(row: PlayingRow, action: PlayAction)
     fun close()
     fun retry()
     fun setUpServer()
