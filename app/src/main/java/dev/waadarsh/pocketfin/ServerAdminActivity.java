@@ -90,6 +90,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     private final ServerItemsScreen itemsScreen = new ServerItemsScreen(this, asker);
     private final ServerSourcesScreen sourcesScreen = new ServerSourcesScreen(this, asker);
     private final ServerPlayControl playControl = new ServerPlayControl(this);
+    private final ServerUserLimitsScreen userLimitsScreen = new ServerUserLimitsScreen(this, asker);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -772,6 +773,18 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         ServerData.User user = user(id);
         if (user == null) return;
         settings.userPermissions(user, ServerData.lastAdmin(users, user));
+    }
+
+    @Override
+    public void userLimits(String id) {
+        ServerData.User user = user(id);
+        if (user != null) userLimitsScreen.limits(user);
+    }
+
+    @Override
+    public void userParental(String id) {
+        ServerData.User user = user(id);
+        if (user != null) userLimitsScreen.parental(user);
     }
 
     // Libraries

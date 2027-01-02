@@ -737,6 +737,12 @@ private fun ColumnScope.Users(ui: AdminUi, actions: AdminActions) {
                     OutlinedButton(onClick = { actions.userPermissions(user.id) }, shapes = ButtonDefaults.shapes()) {
                         Text("Permissions")
                     }
+                    OutlinedButton(onClick = { actions.userLimits(user.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Limits")
+                    }
+                    OutlinedButton(onClick = { actions.userParental(user.id) }, shapes = ButtonDefaults.shapes()) {
+                        Text("Parental")
+                    }
                     if (user.canDelete) {
                         TextButton(
                             onClick = { actions.deleteUser(user.id) },

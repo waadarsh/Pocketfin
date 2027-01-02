@@ -96,7 +96,7 @@ class AdminUi {
     var apiKeys by mutableStateOf<List<ApiKeyRow>?>(null)
 }
 
-interface AdminActions : AdminServerActions, AdminItemActions {
+interface AdminActions : AdminServerActions, AdminItemActions, AdminUserActions {
     fun controlPlaying(row: PlayingRow, action: PlayAction)
     fun close()
     fun retry()
