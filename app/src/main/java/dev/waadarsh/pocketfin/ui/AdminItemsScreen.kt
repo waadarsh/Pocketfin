@@ -158,6 +158,9 @@ private fun DetailView(ui: ItemsUi, item: ItemDetail, actions: ItemsActions) {
                 Text("Identify (wrong match)")
             }
         }
+        FilledTonalButton(actions::edit, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
+            Text("Edit details and artwork")
+        }
         FilledTonalButton(actions::refreshItem, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
             Text("Refresh details")
         }

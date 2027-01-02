@@ -63,6 +63,7 @@ interface ItemsActions {
     fun open(id: String)
     fun showChildren()
     fun refreshItem()
+    fun edit()
     fun startIdentify()
     fun find()
     fun apply(index: Int)
