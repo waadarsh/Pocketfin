@@ -161,6 +161,11 @@ private fun DetailView(ui: ItemsUi, item: ItemDetail, actions: ItemsActions) {
         FilledTonalButton(actions::refreshItem, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
             Text("Refresh details")
         }
+        if (item.hasSubtitles) {
+            FilledTonalButton(actions::subtitles, shapes = ButtonDefaults.shapes(), wide, enabled = !ui.busy) {
+                Text("Subtitles")
+            }
+        }
         if (item.canDelete) {
             OutlinedButton(
                 actions::delete,
