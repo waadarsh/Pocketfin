@@ -23,6 +23,7 @@ import dev.waadarsh.pocketfin.ui.ButtonKind;
 import dev.waadarsh.pocketfin.ui.CountRow;
 import dev.waadarsh.pocketfin.ui.DeviceRow;
 import dev.waadarsh.pocketfin.ui.FormatsChart;
+import dev.waadarsh.pocketfin.ui.PlayAction;
 import dev.waadarsh.pocketfin.ui.PlaysChart;
 import dev.waadarsh.pocketfin.ui.DiskRow;
 import dev.waadarsh.pocketfin.ui.FieldBlock;
@@ -88,6 +89,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     private final ServerAsk asker = new ServerAsk(this);
     private final ServerItemsScreen itemsScreen = new ServerItemsScreen(this, asker);
     private final ServerSourcesScreen sourcesScreen = new ServerSourcesScreen(this, asker);
+    private final ServerPlayControl playControl = new ServerPlayControl(this);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -188,6 +190,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         itemsScreen.dismiss();
         sourcesScreen.dismiss();
         asker.close();
+        playControl.close();
         worker.shutdown();
         sender.shutdown();
         super.onDestroy();
@@ -271,7 +274,7 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         });
     }
 
-    private void notice(String title, String text) {
+    void notice(String title, String text) {
         PocketfinDialog d = new PocketfinDialog(this).title(title);
         d.text(text == null ? "" : text);
         d.button("Close", ButtonKind.PRIMARY, null);
@@ -499,11 +502,12 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
         return rows;
     }
 
-    private void showPlaying(JSONArray sessions) throws JSONException {
+    void showPlaying(JSONArray sessions) throws JSONException {
         List<PlayingRow> rows = new ArrayList<>();
         for (ServerData.Playing now : ServerData.playing(sessions)) {
             rows.add(new PlayingRow(now.title, now.who + " on " + now.device + (now.paused ? ", paused" : ""),
-                    now.progress, now.method, now.reasons));
+                    now.progress, now.method, now.reasons, now.sessionId, now.deviceName, now.paused,
+                    now.controllable, now.takesMessages));
         }
         onUi(() -> ui.setPlaying(rows));
         DeviceChecks.record(this, sessions);
@@ -606,6 +610,11 @@ public final class ServerAdminActivity extends AppCompatActivity implements Admi
     public void openPage(AdminPage page) {
         ui.setPage(page);
         reload();
+    }
+
+    @Override
+    public void controlPlaying(PlayingRow row, PlayAction action) {
+        playControl.run(row, action);
     }
 
     @Override
