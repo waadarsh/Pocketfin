@@ -220,6 +220,11 @@ Converted playback with seeking, HDR10 and HLG was run through the server on the
 
 2.1.2: a backup's description file is read only up to 1 MB, so a crafted one cannot fill the memory.
 
+2.2.0: native screens for what still needed the web dashboard: pause, stop or message a playing device; session and
+internet bitrate limits and parental controls per user; an item's details and artwork; its subtitles. The screen
+lock is now asked only when something is erased or someone is let in. Tried on the S23; subtitle downloading and
+online artwork were not.
+
 ### Charts
 
 Add `io.github.waadarsh:expressive-charts` 0.2.0 (Maven Central) for Vitals (temperature, CPU and memory

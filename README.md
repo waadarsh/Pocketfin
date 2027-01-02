@@ -63,13 +63,14 @@ The round button beside the navigation bar opens **Your server** once the server
 administrator.
 
 - **Setup:** the administrator account, the server's name, language and country, then the first library.
-- **Dashboard:** what is playing and why it is converted, tasks, storage, item counts, activity, play charts and recently added posters.
-- **Libraries:** folders added with Android's folder picker, scans with their progress, details languages and sources, and items you can search, re-match, refresh or delete.
-- **Users:** library access, permissions, passwords, Quick Connect and signed-in devices, including what each has played.
+- **Dashboard:** what is playing and why it is converted, with pause, resume, stop and a message to that screen; tasks, storage, item counts, activity, play charts and recently added posters.
+- **Libraries:** folders added with Android's folder picker, scans with their progress, details languages and sources, and items you can search, re-match, refresh or delete. An item's details and artwork can be edited, and a film or episode's subtitles listed, searched for, downloaded and removed.
+- **Users:** library access, permissions, limits on sessions and internet bitrate, parental controls (maximum rating, unrated items, tags and access hours), passwords, Quick Connect and signed-in devices, including what each has played.
 - **Server:** name, details language and country, API keys, plugins and their repositories, networking, task schedules, and the video conversion logs on Activity.
 
-Each plugin's own settings pages, Live TV, branding and parental ratings or access times have no screen here;
-use Jellyfin's web dashboard for those.
+Searching for subtitles needs a subtitle provider such as the Open Subtitles plugin and its account. Each plugin's
+own settings pages, Live TV, transcoding settings, branding and HTTPS have no screen here; use Jellyfin's web
+dashboard for those.
 
 The web client stays on by default. You can switch it off under **Your server, Server**, from the next server
 restart. **Open Jellyfin** then disappears, nothing can be watched in a browser or on the server phone, and,
@@ -98,7 +99,7 @@ apps.
 - Health alerts for a stopped server, low storage and long use on battery.
 - Optional heat guard that refuses new video conversions while the phone is hot, and an option to run heavy library tasks only while charging and cool. Both are off by default.
 - Memory limits on phones that report 4 GB of memory or less, or when you choose them: Jellyfin uses less, one video is converted at a time, HDR is not tone mapped on the processor unless tone mapping is switched off (a notification says why), and hidden screens give up memory.
-- Fingerprint or PIN before actions that wipe or replace data, if the phone has a screen lock.
+- Fingerprint or PIN before something is erased for good or someone or something new is let in (deleting a user or media, reset and restore, installing a plugin, remote access, API keys), if the phone has a screen lock.
 - Activity log, diagnostics and account password reset.
 - Updates inside the app, checked by SHA-256 and signature, as a small patch when you are one version behind. The update screen shows the notes of every release you skipped.
 
@@ -191,7 +192,8 @@ so run only one server on that port at a time.
 - Devices with 16 KB memory pages are checked at build time only, not tried on such hardware.
 - No fallback font for Chinese, Japanese or Korean subtitles: the phone keeps those in a format Jellyfin does not read.
 - The Nokia G10 figures above were measured on 2.0.0.
-- Not yet tried on a phone: setting a user's password and switching remote access off.
+- Not yet tried on a phone: setting a user's password, switching remote access off, downloading subtitles and picking artwork found online.
+- The internet bitrate limit applies only to connections from outside the home network, and has not been tried from there. Jellyfin's session limit counts signed-in sessions, not streams.
 
 ## Build from source
 
